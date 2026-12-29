@@ -1,10 +1,12 @@
 import { expect, type Page } from '@playwright/test';
 import type { CityView } from '../src/render/cityView.ts';
+import type { Game } from '../src/sim/game.ts';
 import type { World } from '../src/sim/world.ts';
 
 export interface GameHandle {
   view: CityView;
   world: World;
+  game: Game;
   selected(): { x: number; y: number } | null;
 }
 export type GameWindow = Window & { game: GameHandle };
@@ -17,7 +19,8 @@ export async function open(page: Page, query = ''): Promise<() => void> {
   page.on('request', (r) => {
     if (!/^(http:\/\/localhost|blob:|data:)/.test(r.url())) errors.push(`outside request: ${r.url()}`);
   });
-  await page.goto(`/?${query}`);
+  // Low graphics, because the test browser draws without a graphics card.
+  await page.goto(`/?quality=low&${query}`);
   await page.waitForFunction(() => 'game' in window, null, { timeout: 60_000 });
   await expect(page.locator('.loading')).toHaveCount(0);
   return () => expect(errors).toEqual([]);

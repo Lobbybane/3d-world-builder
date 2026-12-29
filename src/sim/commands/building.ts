@@ -1,4 +1,5 @@
 /** Placing buildings by hand, and changing ones that stand. */
+import { WELLBEING } from '../../config/balance.ts';
 import { buildingType } from '../../config/buildings.ts';
 import { cornerHeld, reshape } from '../grading.ts';
 import { refuse, type Plan } from '../plan.ts';
@@ -31,22 +32,42 @@ export function turnedSize(id: string, turn: number): { w: number; h: number } {
   return turn % 2 === 0 ? { w, h } : { w: h, h: w };
 }
 
-/** The level a lot can be flattened to with the least digging, and the land that has to move. */
+/**
+ * The land that has to move for a building to stand on a lot. Ground held by roads or neighbours
+ * stays put; it may be one level lower, and then the building gets a foundation. Null if it cannot stand.
+ */
 export function levelLot(world: World, x: number, y: number, w: number, h: number): Map<number, number> | null {
   const corners: number[] = [];
-  for (let cy = y; cy <= y + h; cy++) for (let cx = x; cx <= x + w; cx++) corners.push(world.cornerIndex(cx, cy));
-  const levels = corners.map((c) => world.corners[c]);
-  if (levels.every((l) => l === levels[0]) && levels[0] >= 0) return new Map();
-  const held = corners.filter((c) => cornerHeld(world, c)).map((c) => world.corners[c]);
-  if (held.some((l) => l !== held[0])) return null;
-  const mean = Math.max(0, Math.round(levels.reduce((a, b) => a + b, 0) / levels.length));
-  const tries = held.length ? [held[0]] : [mean, mean + 1, Math.max(0, mean - 1)];
+  let sum = 0;
+  let same = true;
+  for (let cy = y; cy <= y + h; cy++)
+    for (let cx = x; cx <= x + w; cx++) {
+      const c = world.cornerIndex(cx, cy);
+      corners.push(c);
+      sum += world.corners[c];
+      same &&= world.corners[c] === world.corners[corners[0]];
+    }
+  if (same && world.corners[corners[0]] >= 0) return new Map();
+  const free: number[] = [];
+  let low = Infinity;
+  let high = -Infinity;
+  for (const c of corners) {
+    if (!cornerHeld(world, c)) free.push(c);
+    else {
+      low = Math.min(low, world.corners[c]);
+      high = Math.max(high, world.corners[c]);
+    }
+  }
+  if (high - low > 1 || low < 0) return null;
+  const mean = Math.max(0, Math.round(sum / corners.length));
+  const tries = free.length === corners.length ? [mean, mean + 1, Math.max(0, mean - 1)] : high > low ? [high] : [high, high + 1, Math.max(0, high - 1)];
   for (const level of tries) {
-    if (level < 0) continue;
-    const result = reshape(world, new Map(corners.map((c) => [c, level])));
+    const result = reshape(world, new Map(free.map((c) => [c, level])));
     if (result) return result;
   }
-  return null;
+  // The land cannot move, but one step of slope is fine on a foundation.
+  const levels = corners.map((c) => world.corners[c]);
+  return Math.max(...levels) - Math.min(...levels) <= 1 && Math.min(...levels) >= 0 ? new Map() : null;
 }
 
 function nearWater(world: World, x: number, y: number, w: number, h: number): boolean {
@@ -88,7 +109,7 @@ export function planBuilding(world: World, command: PlaceBuilding): Plan {
 }
 
 export function newBuilding(world: World, b: Pick<Building, 'type' | 'x' | 'y' | 'w' | 'h' | 'turn' | 'seed' | 'placed'>): Building {
-  return { id: world.nextBuilding++, ...b, locked: false, born: world.tick };
+  return { id: world.nextBuilding++, ...b, locked: false, born: world.tick, people: 0, health: WELLBEING.start, abandoned: false, burning: 0, door: -1 };
 }
 
 export function planChange(world: World, command: ChangeBuilding): Plan {

@@ -1,16 +1,12 @@
 import { ModelLibrary } from './assets/library.ts';
 import { DEFAULT_MAP_SIZE } from './config/terrain.ts';
 import { CityView } from './render/cityView.ts';
-import { CameraInput, isTyping } from './render/input.ts';
 import { buildShowcase, flatten } from './render/showcase.ts';
 import { Game } from './sim/game.ts';
 import { seedFromText } from './sim/rng.ts';
 import { createWorld } from './sim/terrain.ts';
 import { TERRAIN_TYPES, type TerrainType } from './sim/world.ts';
-import { DebugPanel } from './ui/debugPanel.ts';
-import { Toolbar } from './ui/toolbar.ts';
-import { ToolController } from './ui/tools.ts';
-import { toolSets } from './ui/toolSets.ts';
+import { App } from './ui/app.ts';
 
 const query = new URLSearchParams(location.search);
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
@@ -35,44 +31,29 @@ const scene = query.get('scene');
 if (scene === 'stress') flatten(world, 3, 3, 57, 57);
 if (scene === 'beauty') flatten(world, 20, 30, 22, 22);
 const view = new CityView(canvas, library, world);
+if (query.get('quality') === 'low') view.setQuality('low');
 let shown = 0;
 if (scene === 'stress') shown = buildShowcase(view, 3, 3, 8);
 if (scene === 'beauty') shown = buildShowcase(view, 20, 30, 3);
 
-const game = new Game(world);
-let selected: { x: number; y: number } | null = null;
-const tools = new ToolController(ui, view, () => game);
-tools.onInspect = (tile) => {
-  selected = tile;
-};
-const undo = (): void => {
-  if (game.undo()) tools.refresh();
-};
-const toolbar = new Toolbar(ui, canvas, tools, toolSets(), undo);
-const input = new CameraInput(canvas, view, tools);
-window.addEventListener('keydown', (e) => {
-  if (isTyping(e.target)) return;
-  if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') {
-    e.preventDefault();
-    undo();
-  } else if (!e.ctrlKey && !e.metaKey && !e.altKey && toolbar.key(e)) e.preventDefault();
-});
-const debug = new DebugPanel(ui);
-window.addEventListener('resize', () => view.resize());
+const app = new App(ui, canvas, view, new Game(world));
+if (shown) app.clock.set(0);
 
 let before = performance.now();
-function frame(now: number): void {
-  const dt = Math.min(0.1, (now - before) / 1000);
+view.renderer.setAnimationLoop((now: number) => {
+  const dt = Math.max(0, Math.min(0.1, (now - before) / 1000));
   before = now;
-  input.update(dt);
-  toolbar.setUndo(game.canUndo);
-  view.sync();
-  view.render(dt);
-  debug.frame(dt, { ...view.stats, tickMs: 0, extra: shown ? `shown      ${shown}` : undefined });
-}
-view.renderer.setAnimationLoop(frame);
+  app.frame(dt);
+});
 loading.classList.add('done');
 setTimeout(() => loading.remove(), 700);
 
 /** Handles for browser tests. */
-Object.assign(window, { game: { view, world, library, game, tools, selected: () => selected } });
+Object.assign(window, {
+  game: {
+    view, library, app, tools: app.tools, clock: app.clock,
+    get world() { return app.game.world; },
+    get game() { return app.game; },
+    selected: () => app.selected,
+  },
+});

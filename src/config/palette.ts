@@ -31,15 +31,37 @@ export const PALETTE = {
   gridLine: '#ffffff',
 
   // Zones.
-  residential: '#6fc36a',
-  commercial: '#5b9fe0',
-  industrial: '#e0ac4b',
+  residential: '#19c98a',
+  commercial: '#4a9cf0',
+  industrial: '#f2ae34',
+
+  foundation: '#a59c90',
 
   // Lit windows and lamps.
   windowWarm: '#ffcf85',
   windowCool: '#dcebff',
   lamp: '#ffd9a0',
 } as const;
+
+/** By zone kind: none, homes, shops, industry. */
+export const ZONE_COLORS = [PALETTE.gridLine, PALETTE.residential, PALETTE.commercial, PALETTE.industrial] as const;
+
+/** Map overlays: colours from nothing to most. */
+export const OVERLAY = {
+  /** Land and buildings with nothing to show. */
+  idle: '#d9d6cc',
+  power: ['#e2604c', '#f0a24a', '#ffd84d'],
+  water: ['#e2604c', '#8fb7c9', '#3e9be0'],
+  value: ['#c9785a', '#ecd9a0', '#58b368', '#1f7f6d'],
+  dirt: ['#e9e6dc', '#c7a77d', '#8a5a6e', '#54304f'],
+  crime: ['#e9e6dc', '#e8b36b', '#cf5a4a', '#7c2443'],
+  noise: ['#e9e6dc', '#b9a9d8', '#7a5fc0'],
+  traffic: ['#7cc47f', '#f2d45c', '#e88a3c', '#c93a35'],
+  service: ['#e08a72', '#eedd9a', '#6cc3a0', '#2380a8'],
+} as const;
+
+/** Little signs over buildings that need something. */
+export const BADGE = { power: '#f5b301', water: '#2f8fe0', road: '#5c6670', fire: '#e2472f', empty: '#8b7f73', sign: '#fffdf6' } as const;
 
 /** Washes laid over a building's own wall and roof colours, so no two streets match exactly. */
 export const WALL_PAINTS = ['#ffffff', '#ffffff', '#fbeed6', '#f6dcc4', '#e3ecdc', '#dbe6ee', '#f4e0dc', '#efe9e2', '#e9d9c2'] as const;

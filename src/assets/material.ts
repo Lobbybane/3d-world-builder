@@ -3,7 +3,7 @@
  * the terrain so lawns and land always match. Season, snow, rain, night and cloud shadows are
  * uniforms, so the whole diorama changes together.
  */
-import { Color, DoubleSide, FrontSide, MeshStandardMaterial, Vector2, type WebGLProgramParametersWithUniforms } from 'three';
+import { Color, DataTexture, DoubleSide, FrontSide, MeshStandardMaterial, Vector2, type WebGLProgramParametersWithUniforms } from 'three';
 import { PALETTE } from '../config/palette.ts';
 
 /** Shared by the city material, terrain and water. Changing a value changes the whole scene. */
@@ -23,6 +23,10 @@ export const sceneUniforms = {
   /** Strength and drift of cloud shadows. */
   uCloud: { value: 0.0 },
   uCloudDrift: { value: new Vector2() },
+  /** A map overlay: one texel per tile, and how strongly it shows. */
+  uOverlay: { value: null as DataTexture | null },
+  uOverlayOn: { value: 0 },
+  uMap: { value: new Vector2(1, 1) },
 };
 
 /** Noise, ground colour, snow and cloud shadow, in world space. */
@@ -40,6 +44,9 @@ uniform vec3 uWindowWarm;
 uniform vec3 uWindowCool;
 uniform float uCloud;
 uniform vec2 uCloudDrift;
+uniform sampler2D uOverlay;
+uniform float uOverlayOn;
+uniform vec2 uMap;
 
 float dHash(vec2 p) {
   vec3 q = fract(vec3(p.xyx) * 0.1031);
@@ -64,6 +71,13 @@ vec3 snowOver(vec3 c, float up, vec2 p) {
   float patchy = dNoise(p / 3.1) * 0.5 + dNoise(p / 0.9) * 0.25;
   float cover = smoothstep(1.02 - uSnow * 0.72, 1.12 - uSnow * 0.55, up + patchy * 0.22);
   return mix(c, uSnowColor, cover * min(1.0, uSnow * 1.25));
+}
+/** Paints an overlay over everything, keeping a little of the light and dark underneath. */
+vec3 overlaid(vec3 c, vec2 p) {
+  if (uOverlayOn <= 0.0) return c;
+  vec4 o = texture2D(uOverlay, p / uMap);
+  float tone = clamp(dot(c, vec3(0.3, 0.6, 0.1)) * 1.5 + 0.55, 0.6, 1.15);
+  return mix(c, o.rgb * tone, o.a * uOverlayOn);
 }
 float cloudShade(vec2 p) {
   if (uCloud <= 0.0) return 1.0;
@@ -169,7 +183,7 @@ if (kind != 4.0) {
 // Empty buildings fade to a tired grey.
 float worn = 1.0 - vTint.a;
 paint = mix(paint, vec3(dot(paint, vec3(0.3, 0.55, 0.15))) * vec3(0.72, 0.68, 0.62), worn * 0.8);
-diffuseColor.rgb *= paint;
+diffuseColor.rgb *= overlaid(paint, vWorld.xz);
 diffuseColor.a *= vColor.a;
 `;
 

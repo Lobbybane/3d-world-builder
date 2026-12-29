@@ -2,6 +2,7 @@
 import { plan, type Command } from './commands/index.ts';
 import { Edit } from './edit.ts';
 import type { Plan } from './plan.ts';
+import { settle, refresh, tick } from './simulate.ts';
 import type { World } from './world.ts';
 
 const UNDO_STEPS = 200;
@@ -18,6 +19,7 @@ export class Game {
 
   constructor(world: World) {
     this.world = world;
+    settle(world);
   }
 
   /** What a command would do, for previews. */
@@ -33,11 +35,18 @@ export class Game {
     const joined = stroke !== 0 && last?.stroke === stroke;
     const edit = joined ? last.edit : new Edit(this.world);
     planned.apply(edit);
+    if (this.world.settings.money === 'budget' && planned.cost > 0) edit.pay(planned.cost);
+    refresh(this.world);
     if (!joined && !edit.empty) {
       this.undoSteps.push({ edit, stroke });
       if (this.undoSteps.length > UNDO_STEPS) this.undoSteps.shift();
     }
     return planned;
+  }
+
+  /** Moves time on by one day. */
+  tick(): void {
+    tick(this.world);
   }
 
   get canUndo(): boolean {
@@ -47,6 +56,7 @@ export class Game {
   undo(): boolean {
     const step = this.undoSteps.pop();
     step?.edit.revert();
+    if (step) refresh(this.world);
     return step !== undefined;
   }
 }

@@ -37,7 +37,7 @@ land = mix(uSand * (0.95 + 0.1 * dNoise(at / 3.0)), land, smoothstep(0.55, 1.0, 
 land = mix(uBed, land, smoothstep(-3.4, -0.9, vWorld.y));
 land = snowOver(land, vWorld.y > uWaterY ? normalize(vUp).y : 0.0, at);
 land *= mix(1.0, 0.84, uWet);
-diffuseColor.rgb *= land;
+diffuseColor.rgb *= overlaid(land, vWorld.xz);
 `;
 
 function landMaterial(): MeshStandardMaterial {

@@ -1,5 +1,7 @@
 /** The whole state of a city. Plain data: no Three.js, no DOM. */
-import { hash } from './rng.ts';
+import { BUDGET, DEMAND, WELLBEING } from '../config/balance.ts';
+import { hash, Rng } from './rng.ts';
+import { DEFAULT_SETTINGS, type Settings } from './settings.ts';
 
 export const TERRAIN_TYPES = ['flat', 'hills', 'islands', 'river'] as const;
 export type TerrainType = (typeof TERRAIN_TYPES)[number];
@@ -21,6 +23,72 @@ export const Road = { None: 0, Street: 1, Motorway: 2 } as const;
 export const EDIT_LAYERS = ['corners', 'trees', 'road', 'bridge', 'deck', 'rail', 'junction', 'zone', 'wire', 'wall'] as const;
 export type EditLayer = (typeof EDIT_LAYERS)[number];
 
+/** Layers the simulation works out for itself, one value per tile. */
+export const RESULT_LAYERS = [
+  'power', 'water', 'fire', 'police', 'health', 'education', 'parks', 'pollution', 'noise', 'crime', 'landValue', 'traffic', 'transit',
+] as const;
+export type ResultLayer = (typeof RESULT_LAYERS)[number];
+
+/** How many people and jobs can be reached from each road tile; trips being added up. */
+export const REACH_LAYERS = ['reachHomes', 'reachJobs', 'reachShops', 'reachIndustry', 'flow'] as const;
+
+/** Zone kinds. A zone layer value of kind + 3 is the same zone kept low. */
+export const Zone = { None: 0, Homes: 1, Shops: 2, Industry: 3 } as const;
+export function zoneKind(value: number): number {
+  return value > 3 ? value - 3 : value;
+}
+
+export interface Loan {
+  left: number;
+  monthly: number;
+}
+
+export interface MonthRecord {
+  population: number;
+  jobs: number;
+  money: number;
+  income: number;
+  spending: number;
+}
+
+/** Where a month's money went. Income is positive, spending negative. */
+export interface Ledger {
+  grant: number;
+  homes: number;
+  shops: number;
+  industry: number;
+  roads: number;
+  services: number;
+  parks: number;
+  transport: number;
+  loans: number;
+  building: number;
+}
+export const emptyLedger = (): Ledger => ({ grant: 0, homes: 0, shops: 0, industry: 0, roads: 0, services: 0, parks: 0, transport: 0, loans: 0, building: 0 });
+
+export interface Stats {
+  population: number;
+  jobs: number;
+  shopJobs: number;
+  industryJobs: number;
+  abandoned: number;
+  burning: number;
+  /** 0 to 100. */
+  happiness: number;
+  /** Average fill of busy roads, 0 to 100 and beyond. */
+  congestion: number;
+  powerMade: number;
+  powerUsed: number;
+  waterMade: number;
+  waterUsed: number;
+  riders: number;
+}
+
+export interface Trip {
+  path: Int32Array;
+  kind: 'work' | 'shop' | 'goods' | 'visit';
+}
+
 export interface Building {
   id: number;
   /** Key in the building catalogue. */
@@ -40,6 +108,15 @@ export interface Building {
   locked: boolean;
   /** Tick it was built. */
   born: number;
+  /** Residents or workers now. */
+  people: number;
+  /** 0 to 100. Falls when it is missing something, and it empties at the bottom. */
+  health: number;
+  abandoned: boolean;
+  /** Days its fire has left, or 0. */
+  burning: number;
+  /** The street tile at its door, or -1. */
+  door: number;
 }
 
 /** What changed since the renderer last looked. The sim only adds; the renderer drains. */
@@ -94,7 +171,51 @@ export class World {
   readonly buildings = new Map<number, Building>();
   nextBuilding = 1;
   tick = 0;
-  money = 0;
+  money = BUDGET.start;
+  settings: Settings = { ...DEFAULT_SETTINGS };
+  readonly rng: Rng;
+  /** Tax in percent for each zone kind. */
+  readonly taxes: [number, number, number, number] = [0, DEMAND.usualTax, DEMAND.usualTax, DEMAND.usualTax];
+  loans: Loan[] = [];
+  /** Money moved so far this month, and in the whole of last month. */
+  ledger: Ledger = emptyLedger();
+  lastLedger: Ledger = emptyLedger();
+  history: MonthRecord[] = [];
+  /** What services get of what they need, in percent. Falls only in debt. */
+  funding = 100;
+  /** From -100 to 100 for each zone kind. */
+  readonly demand: [number, number, number, number] = [0, 0, 0, 0];
+  stats: Stats = {
+    population: 0, jobs: 0, shopJobs: 0, industryJobs: 0, abandoned: 0, burning: 0, happiness: WELLBEING.start, congestion: 0,
+    powerMade: 0, powerUsed: 0, waterMade: 0, waterUsed: 0, riders: 0,
+  };
+  /** 0 to 100 unless noted. Power and water: 0 not reached, 1 reached but running short, 2 supplied. */
+  readonly power: Uint8Array;
+  readonly water: Uint8Array;
+  readonly fire: Uint8Array;
+  readonly police: Uint8Array;
+  readonly health: Uint8Array;
+  readonly education: Uint8Array;
+  readonly parks: Uint8Array;
+  readonly pollution: Uint8Array;
+  readonly noise: Uint8Array;
+  readonly crime: Uint8Array;
+  readonly landValue: Uint8Array;
+  /** How full a road tile is; 100 is full, up to 250. */
+  readonly traffic: Uint8Array;
+  /** Share of trips that take public transport from here, in percent. */
+  readonly transit: Uint8Array;
+  readonly reachHomes: Float32Array;
+  readonly reachJobs: Float32Array;
+  readonly reachShops: Float32Array;
+  readonly reachIndustry: Float32Array;
+  readonly flow: Float32Array;
+  /** Next road tile whose trips will be worked out. */
+  tripCursor = 0;
+  /** A sample of recent trips, for the cars on screen. Not part of a saved city. */
+  readonly trips: Trip[] = [];
+  /** Counts changes to roads, so that anything remembered about them can be worked out again. */
+  roadVersion = 1;
   readonly changes = new Changes();
 
   constructor(options: WorldOptions) {
@@ -114,6 +235,12 @@ export class World {
     this.wire = new Uint8Array(tiles);
     this.wall = new Uint8Array(tiles);
     this.buildingAt = new Int32Array(tiles);
+    this.rng = new Rng(hash(options.seed, 4711));
+    const bytes = (): Uint8Array => new Uint8Array(tiles);
+    const floats = (): Float32Array => new Float32Array(tiles);
+    [this.power, this.water, this.fire, this.police, this.health, this.education, this.parks] = [bytes(), bytes(), bytes(), bytes(), bytes(), bytes(), bytes()];
+    [this.pollution, this.noise, this.crime, this.landValue, this.traffic, this.transit] = [bytes(), bytes(), bytes(), bytes(), bytes(), bytes()];
+    [this.reachHomes, this.reachJobs, this.reachShops, this.reachIndustry, this.flow] = [floats(), floats(), floats(), floats(), floats()];
   }
 
   get size(): number {
@@ -185,11 +312,13 @@ export class World {
     const mix = (v: number): void => {
       h = Math.imul(h ^ v, 16777619) >>> 0;
     };
-    for (const layer of EDIT_LAYERS) for (const v of this[layer]) mix(v);
+    for (const layer of [...EDIT_LAYERS, ...RESULT_LAYERS]) for (const v of this[layer]) mix(v);
+    for (const layer of REACH_LAYERS) for (const v of this[layer]) mix(Math.round(v * 8));
     mix(this.tick);
+    mix(this.rng.state);
     mix(Math.round(this.money));
     for (const b of [...this.buildings.values()].sort((p, q) => p.y - q.y || p.x - q.x)) {
-      for (const v of [b.x, b.y, b.w, b.h, b.turn, b.seed, b.born, Number(b.placed), Number(b.locked)]) mix(v);
+      for (const v of [b.x, b.y, b.w, b.h, b.turn, b.seed, b.born, b.people, b.health, b.burning, Number(b.placed), Number(b.locked), Number(b.abandoned)]) mix(v);
       for (let i = 0; i < b.type.length; i++) mix(b.type.charCodeAt(i));
     }
     return h;

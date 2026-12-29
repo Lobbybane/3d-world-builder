@@ -1,6 +1,7 @@
 /** The toolbar's groups and the tools in them. */
 import { BRIDGE_STYLES } from '../config/roads.ts';
 import { BUILDINGS, type BuildingGroup, type BuildingType } from '../config/buildings.ts';
+import { ZONE_COLORS } from '../config/palette.ts';
 import { turnedSize } from '../sim/commands/building.ts';
 import { elbow, type Tool, type ToolOption } from './tools.ts';
 
@@ -22,6 +23,26 @@ const bridgeStyle: ToolOption = {
     bridge = BRIDGE_STYLES.findIndex((b) => b.id === id);
   },
 };
+
+let height = 'any';
+const zoneHeight: ToolOption = {
+  label: 'Height',
+  choices: [{ id: 'any', name: 'Any' }, { id: 'low', name: 'Low' }],
+  get: () => height,
+  set: (id) => (height = id),
+};
+
+function zoneTool(id: string, name: string, iconName: string, kind: number, hint: string): Tool {
+  return {
+    id: `zone-${id}`, name, icon: iconName, hint, color: ZONE_COLORS[kind], options: kind ? [zoneHeight] : undefined,
+    command: ({ from, to }) => ({ type: 'zone', zone: kind && height === 'low' ? kind + 3 : kind, x0: from.x, y0: from.y, x1: to.x, y1: to.y }),
+  };
+}
+
+const lineTool = (id: 'wire' | 'wall', name: string, iconName: string, hint: string, section: string): Tool => ({
+  id, name, icon: iconName, hint, section,
+  command: (drag, game) => ({ type: id, path: elbow(game.world.width, drag) }),
+});
 
 /** Shared by all building tools, so the next one faces the same way. */
 const hand = { turn: 0, seed: 1 };
@@ -83,8 +104,20 @@ export function toolSets(): ToolSet[] {
         },
       ],
     },
+    {
+      id: 'zones',
+      name: 'Zones',
+      icon: 'residential',
+      key: '2',
+      tools: [
+        zoneTool('homes', 'Homes', 'residential', 1, 'Drag beside a street. Homes build themselves where there is power, water and work'),
+        zoneTool('shops', 'Shops', 'commercial', 2, 'Drag beside a street. Shops and offices need customers and goods'),
+        zoneTool('industry', 'Industry', 'industrial', 3, 'Drag beside a street, away from homes: industry brings jobs, noise and smoke'),
+        zoneTool('clear', 'Clear zone', 'bulldoze', 0, 'Drag to take a zone away. Buildings grown there go with it'),
+      ],
+    },
     { id: 'buildings', name: 'Buildings', icon: 'commercial', key: '3', tools: [...inGroup('homes', 'Homes'), ...inGroup('shops', 'Shops and offices'), ...inGroup('industry', 'Industry')] },
-    { id: 'utilities', name: 'Utilities', icon: 'powerPlant', key: '4', tools: [...inGroup('power', 'Power'), ...inGroup('water', 'Water')] },
+    { id: 'utilities', name: 'Utilities', icon: 'powerPlant', key: '4', tools: [...inGroup('power', 'Power'), ...inGroup('water', 'Water'), lineTool('wire', 'Power line', 'powerLine', 'Drag to carry power across open country', 'Lines'), lineTool('wall', 'Flood wall', 'floodWall', 'Drag to build a wall, just for looks', 'Lines')] },
     {
       id: 'services',
       name: 'Services',

@@ -111,7 +111,7 @@ export class Toolbar {
     }
     const set = this.sets.find((s) => s.key === event.key);
     if (set) {
-      if (this.open !== set) this.toggleSet(set);
+      if (this.open !== set || set.tools.length > FEW) this.toggleSet(set);
       else {
         const at = this.controller.tool ? set.tools.indexOf(this.controller.tool) : -1;
         this.choose(set, set.tools[(at + (event.shiftKey ? set.tools.length - 1 : 1)) % set.tools.length]);

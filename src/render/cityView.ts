@@ -2,24 +2,29 @@
 import { Color, Frustum, Matrix4, PCFShadowMap, Scene, Sphere, Vector2, Vector3, WebGLRenderer } from 'three';
 import { sceneUniforms } from '../assets/material.ts';
 import type { ModelLibrary } from '../assets/library.ts';
-import { PALETTE } from '../config/palette.ts';
+import { ZONE_COLORS, PALETTE } from '../config/palette.ts';
 import { TILE, WATER_SURFACE } from '../config/scale.ts';
-import type { World } from '../sim/world.ts';
+import { zoneKind, type Building, type World } from '../sim/world.ts';
 import { Backdrop } from './backdrop.ts';
+import { Badges } from './badges.ts';
 import { BuildingView } from './buildings.ts';
 import { CameraRig } from './cameraRig.ts';
+import { Foundations } from './foundations.ts';
 import { groundHeight, pickGround } from './ground.ts';
 import { ModelBatch } from './modelBatch.ts';
+import { OverlayView } from './overlay.ts';
 import { PreviewView } from './preview.ts';
 import { TilePieces, roadPieces } from './roads.ts';
 import { SLAB_BASE, TerrainView } from './terrain.ts';
-import { TileMarks } from './tileMarks.ts';
+import { TileMarks, type Mark } from './tileMarks.ts';
 import { TreeView } from './trees.ts';
 
 export interface FrameStats {
   drawCalls: number;
   triangles: number;
 }
+
+const ZONES = ZONE_COLORS.map((c) => new Color(c));
 
 export class CityView {
   readonly renderer: WebGLRenderer;
@@ -34,9 +39,18 @@ export class CityView {
   readonly roads: TilePieces;
   readonly buildings: BuildingView;
   readonly preview: PreviewView;
+  readonly overlay = new OverlayView();
+  readonly badges: Badges;
+  private readonly foundations: Foundations;
+  private readonly zoneMarks: TileMarks;
+  private readonly selectMarks: TileMarks;
+  /** Zones show strongly while planning, faintly otherwise. */
+  private planning = false;
+  private zonesDirty = true;
   readonly batches: ModelBatch[] = [];
   private readonly hoverMarks: TileMarks;
   private detailClock = 0;
+  quality: 'high' | 'low' = 'high';
   readonly stats: FrameStats = { drawCalls: 0, triangles: 0 };
 
   constructor(canvas: HTMLCanvasElement, library: ModelLibrary, world: World, options: { alpha?: boolean } = {}) {
@@ -57,6 +71,10 @@ export class CityView {
     this.roads = new TilePieces(this.addBatch({ name: 'roads', full: 150, mid: 1e9, budget: 220_000, castShadow: false, warp: true }), roadPieces);
     this.buildings = new BuildingView(this.addBatch({ name: 'buildings', full: 330, mid: 120, budget: 640_000 }));
     this.preview = new PreviewView(this.scene, this.addBatch({ name: 'preview', full: 120, mid: 60, budget: 120_000, castShadow: false, ghost: true }));
+    this.foundations = new Foundations(this.scene);
+    this.badges = new Badges(this.scene, library);
+    this.zoneMarks = new TileMarks(this.scene, { lift: 0.25, inset: 0.5, order: 4 });
+    this.selectMarks = new TileMarks(this.scene, { lift: 0.5, onTop: true, order: 9 });
     this.hoverMarks = new TileMarks(this.scene, { lift: 0.4, onTop: true, order: 9 });
     this.resize();
   }
@@ -67,9 +85,16 @@ export class CityView {
     return batch;
   }
 
+  /** Low graphics drops shadows and sharpness, for slow computers. */
+  setQuality(quality: 'high' | 'low'): void {
+    this.quality = quality;
+    this.backdrop.sun.castShadow = quality === 'high';
+    this.resize();
+  }
+
   resize(): void {
     const { innerWidth: w, innerHeight: h, devicePixelRatio } = window;
-    this.renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+    this.renderer.setPixelRatio(this.quality === 'low' ? 0.75 : Math.min(2, devicePixelRatio));
     this.renderer.setSize(w, h, false);
     this.rig.resize(w / h);
   }
@@ -91,11 +116,16 @@ export class CityView {
       this.roads.update(this.world, changes.tiles);
     }
     if (changes.buildings.size > 0) this.buildings.update(this.world, changes.buildings);
+    if (changes.buildings.size + changes.terrain.size > 0) this.foundations.rebuild(this.world);
+    this.zonesDirty = true;
+    this.badges.refresh();
     changes.clear();
   }
 
   private rebuild(): void {
     this.buildings.rebuild(this.world);
+    this.foundations.rebuild(this.world);
+    this.zonesDirty = true;
     this.trees.setWorld(this.world);
     this.roads.rebuild(this.world);
   }
@@ -138,6 +168,32 @@ export class CityView {
     else this.hoverMarks.clear();
   }
 
+  /** Frames a building or a single tile as chosen. */
+  select(area: Pick<Building, 'x' | 'y' | 'w' | 'h'> | null): void {
+    if (!area) return this.selectMarks.clear();
+    const marks: Mark[] = [];
+    for (const i of this.world.tilesOf(area)) marks.push({ x: i % this.world.width, y: Math.floor(i / this.world.width), color: new Color(PALETTE.select), fill: 0.22, border: 1 });
+    this.selectMarks.set(this.world, marks);
+  }
+
+  /** Shows zones clearly on every tile, built on or not. */
+  setPlanning(on: boolean): void {
+    if (this.planning === on) return;
+    this.planning = on;
+    this.zonesDirty = true;
+  }
+
+  private drawZones(): void {
+    const { world } = this;
+    const marks: Mark[] = [];
+    for (let i = 0; i < world.size; i++) {
+      if (!world.zone[i] || (world.buildingAt[i] && !this.planning)) continue;
+      marks.push({ x: i % world.width, y: Math.floor(i / world.width), color: ZONES[zoneKind(world.zone[i])], fill: this.planning ? 0.5 : 0.26, border: this.planning ? 0.95 : 0.5 });
+    }
+    this.zoneMarks.set(world, marks);
+    this.zonesDirty = false;
+  }
+
   updateDetail(): void {
     const { camera } = this.rig;
     const frustum = new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
@@ -154,6 +210,9 @@ export class CityView {
   render(dt: number): void {
     sceneUniforms.uTime.value += dt;
     this.buildings.animate(dt);
+    if (this.zonesDirty) this.drawZones();
+    this.overlay.update(this.world, dt);
+    this.badges.update(this.world, dt);
     const moved = this.rig.update(dt);
     this.detailClock -= dt;
     if (this.detailClock <= 0 || (moved && this.detailClock < 0.08)) {

@@ -1,14 +1,24 @@
 /** Everything a player can do to a city. Commands are plain data. */
-import type { Plan } from '../plan.ts';
+import { refuse, type Plan } from '../plan.ts';
 import type { World } from '../world.ts';
 import { planBuilding, planChange, type ChangeBuilding, type PlaceBuilding } from './building.ts';
 import { planBulldoze, type Bulldoze } from './bulldoze.ts';
+import { planLoan, planRepay, planSettings, planTax, type ChangeSettings, type RepayLoan, type SetTax, type TakeLoan } from './city.ts';
+import { planLine, type PlaceWall, type PlaceWire } from './lines.ts';
 import { planRoad, type PlaceRoad } from './road.ts';
+import { planZone, type PaintZone } from './zone.ts';
 
-export type Command = PlaceRoad | Bulldoze | PlaceBuilding | ChangeBuilding;
+export type Command = PlaceRoad | Bulldoze | PlaceBuilding | ChangeBuilding | PaintZone | ChangeSettings | SetTax | TakeLoan | RepayLoan | PlaceWire | PlaceWall;
 
 /** Works out what a command would do, without doing it. */
 export function plan(world: World, command: Command): Plan {
+  const made = planOf(world, command);
+  if (made.ok && made.cost > 0 && world.settings.money === 'budget' && command.type !== 'bulldoze' && made.cost > world.money)
+    return refuse(`Not enough money: this costs $${made.cost.toLocaleString('en')}`, made.tiles);
+  return made;
+}
+
+function planOf(world: World, command: Command): Plan {
   switch (command.type) {
     case 'placeRoad':
       return planRoad(world, command);
@@ -18,5 +28,18 @@ export function plan(world: World, command: Command): Plan {
       return planBuilding(world, command);
     case 'changeBuilding':
       return planChange(world, command);
+    case 'zone':
+      return planZone(world, command);
+    case 'wire':
+    case 'wall':
+      return planLine(world, command);
+    case 'settings':
+      return planSettings(world, command);
+    case 'tax':
+      return planTax(world, command);
+    case 'loan':
+      return planLoan(world, command);
+    case 'repay':
+      return planRepay(world, command);
   }
 }

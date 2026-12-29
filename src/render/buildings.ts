@@ -22,9 +22,16 @@ export function spring(t: number): number {
   return 1 + 2.4 * u * u * u + 1.4 * u * u;
 }
 
+/** Buildings stand level with the highest corner of their lot. */
+export function lotLevel(world: World, b: Pick<Building, 'x' | 'y' | 'w' | 'h'>): number {
+  let top = -Infinity;
+  for (let y = b.y; y <= b.y + b.h; y++) for (let x = b.x; x <= b.x + b.w; x++) top = Math.max(top, world.cornerLevel(x, y));
+  return top;
+}
+
 export function buildingMatrix(world: World, b: Building): Matrix4 {
   const { w, h } = buildingType(b.type);
-  return onLot(b.x, b.y, w, h, b.turn, world.cornerLevel(b.x, b.y) * LEVEL + 0.02);
+  return onLot(b.x, b.y, w, h, b.turn, lotLevel(world, b) * LEVEL + 0.02);
 }
 
 export class BuildingView {
@@ -103,8 +110,9 @@ export class BuildingView {
     return this.shown.get(id)?.handle;
   }
 
-  protected tint(b: Building): Vector4 {
-    return buildingType(b.type).zone ? paintFor(b.seed) : new Vector4(1, 1, 1, 1);
+  private tint(b: Building): Vector4 {
+    const worn = b.abandoned ? 1 : 0;
+    return buildingType(b.type).zone ? paintFor(b.seed, worn) : new Vector4(1, 1, 1, 1 - worn);
   }
 
   private show(world: World, b: Building): void {

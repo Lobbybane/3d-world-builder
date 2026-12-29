@@ -23,7 +23,10 @@ const result = await page.evaluate(async (at) => {
     const [x, y, d, t] = at.split(',').map(Number);
     view.rig.lookAt(x * 13, y * 13, d, (t * Math.PI) / 180);
   }
+  view.sync();
+  view.buildings.settle();
   view.rig.settle();
+  view.render(1);
   for (let i = 0; i < 60; i++) {
     view.updateDetail();
     if (library.pending === 0 && i > 14) break;

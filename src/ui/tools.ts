@@ -83,6 +83,7 @@ export class ToolController implements ToolPointer {
   tool: Tool | null = null;
   /** Tells the rest of the interface about changes. */
   onChange: () => void = () => {};
+  onPick: (tool: Tool | null) => void = () => {};
   onDone: (command: Command, plan: Plan) => void = () => {};
   onRefused: () => void = () => {};
   onInspect: (tile: Tile | null) => void = () => {};
@@ -106,6 +107,7 @@ export class ToolController implements ToolPointer {
     this.reset();
     this.view.setHover(null);
     this.onChange();
+    this.onPick(tool);
   }
 
   /** Forgets the preview so that it is worked out again. */

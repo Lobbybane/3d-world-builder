@@ -1,5 +1,6 @@
 /** Records what a player's action changes, so it can be undone without rewinding time. */
-import type { Building, EditLayer, World } from './world.ts';
+import { buildingType } from '../config/buildings.ts';
+import { zoneKind, type Building, type EditLayer, type World } from './world.ts';
 
 interface Cell {
   before: number;
@@ -36,6 +37,7 @@ export class Edit {
   pay(cost: number): void {
     this.cost += cost;
     this.world.money -= cost;
+    this.world.ledger.building -= cost;
   }
 
   addBuilding(b: Building): void {
@@ -78,7 +80,9 @@ export class Edit {
         if (world[layer][i] !== cell.after) continue;
         write(world, layer, i, cell.before);
         // Something may have been built on ground that is now a road, a wood or no longer zoned.
-        if (layer !== 'corners' && world.buildingAt[i]) grown.add(world.buildingAt[i]);
+        const there = world.buildings.get(world.buildingAt[i]);
+        const suits = layer === 'zone' && there && buildingType(there.type).zone === zoneKind(cell.before);
+        if (layer !== 'corners' && there && !suits) grown.add(there.id);
       }
     // Ground put back to a slope no longer holds a building that has grown there since.
     for (const c of this.cells.get('corners')?.keys() ?? []) {
@@ -94,6 +98,7 @@ export class Edit {
       if (free) world.addBuilding(b);
     }
     world.money += this.cost;
+    world.ledger.building += this.cost;
   }
 }
 
@@ -101,4 +106,5 @@ function write(world: World, layer: EditLayer, index: number, value: number): vo
   world[layer][index] = value;
   if (layer === 'corners') world.touchCorner(index % (world.width + 1), Math.floor(index / (world.width + 1)));
   else world.changes.tiles.add(index);
+  if (layer === 'road' || layer === 'bridge' || layer === 'junction' || layer === 'rail') world.roadVersion++;
 }
