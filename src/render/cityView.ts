@@ -134,6 +134,11 @@ export class CityView {
     this.resize();
   }
 
+  /** Whether the browser can draw a whole batch in one call. Without it every model is a call of its own. Firefox cannot, as of 2026. */
+  get drawsInBulk(): boolean {
+    return this.renderer.extensions.has('WEBGL_multi_draw');
+  }
+
   resize(): void {
     const { innerWidth: w, innerHeight: h, devicePixelRatio } = window;
     this.renderer.setPixelRatio(this.quality === 'low' ? 0.6 : Math.min(2, devicePixelRatio));

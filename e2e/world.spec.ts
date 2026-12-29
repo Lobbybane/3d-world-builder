@@ -1,7 +1,7 @@
 import { takeSnapshot } from '../src/save/snapshot.ts';
 import { play } from '../scripts/simulate-20-years.ts';
-import { expect, test } from '@playwright/test';
-import { look, onScreen, open, pose, watch, type GameWindow } from './helpers.ts';
+import { expect, test, type Page } from '@playwright/test';
+import { hideBulkDrawing, look, onScreen, open, pose, watch, type GameWindow } from './helpers.ts';
 
 test.describe('camera', () => {
   // A small window keeps the software renderer quick; the camera does not care.
@@ -123,4 +123,41 @@ test('a grown city stays under the same limits, shadows included', async ({ page
     expect(triangles, `${distance} m`).toBeGreaterThan(300_000);
   }
   clean();
+});
+
+test.describe('graphics', () => {
+  test.use({ viewport: { width: 900, height: 560 } });
+  const visit = async (page: Page): Promise<void> => {
+    await page.goto('/?terrain=flat');
+    await page.waitForFunction(() => 'game' in window);
+    await expect(page.locator('.loading')).toHaveCount(0);
+    await page.getByTestId('open-settings').click();
+  };
+  const quality = (page: Page): Promise<string> => page.evaluate(() => (window as unknown as GameWindow).game.view.quality);
+
+  test('start in Full where the browser draws in bulk', async ({ page }) => {
+    const clean = watch(page);
+    await visit(page);
+    expect(await quality(page)).toBe('high');
+    await expect(page.getByTestId('graphics-high')).toBeChecked();
+    await expect(page.getByTestId('graphics-note')).toHaveCount(0);
+    clean();
+  });
+
+  test('start in Light where it cannot, until the player chooses', async ({ page }) => {
+    const clean = watch(page);
+    await hideBulkDrawing(page);
+    await visit(page);
+    expect(await quality(page)).toBe('low');
+    await expect(page.getByTestId('graphics-low')).toBeChecked();
+    await expect(page.getByTestId('graphics-note')).toBeVisible();
+    // The game's own pick is not remembered as the player's.
+    expect(await page.evaluate(() => localStorage.getItem('city-graphics'))).toBeNull();
+
+    await page.getByTestId('graphics-high').check();
+    await visit(page);
+    expect(await quality(page)).toBe('high');
+    await expect(page.getByTestId('graphics-high')).toBeChecked();
+    clean();
+  });
 });

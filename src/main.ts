@@ -33,7 +33,9 @@ if (scene === 'stress') flatten(world, 3, 3, 57, 57);
 if (scene === 'beauty') flatten(world, 20, 30, 22, 22);
 const view = new CityView(canvas, library, world);
 void view.people.open();
-if ((query.get('quality') ?? savedGraphics()) === 'low') view.setQuality('low');
+// The address decides, then the player's own choice, then what the browser can do.
+const graphics = query.get('quality') ?? savedGraphics() ?? (view.drawsInBulk ? 'high' : 'low');
+if (graphics === 'low') view.setQuality('low');
 let shown = 0;
 if (scene === 'stress') shown = buildShowcase(view, 3, 3, 8);
 if (scene === 'beauty') shown = buildShowcase(view, 20, 30, 3);
