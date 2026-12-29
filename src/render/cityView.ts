@@ -1,0 +1,149 @@
+/** Draws a city. Reads the sim's state and never changes it. */
+import { Color, Frustum, Matrix4, PCFShadowMap, Scene, Sphere, Vector2, Vector3, WebGLRenderer } from 'three';
+import { sceneUniforms } from '../assets/material.ts';
+import type { ModelLibrary } from '../assets/library.ts';
+import { PALETTE } from '../config/palette.ts';
+import { TILE, WATER_SURFACE } from '../config/scale.ts';
+import type { World } from '../sim/world.ts';
+import { Backdrop } from './backdrop.ts';
+import { CameraRig } from './cameraRig.ts';
+import { groundHeight, pickGround } from './ground.ts';
+import { ModelBatch } from './modelBatch.ts';
+import { SLAB_BASE, TerrainView } from './terrain.ts';
+import { TileMarks } from './tileMarks.ts';
+import { TreeView } from './trees.ts';
+
+export interface FrameStats {
+  drawCalls: number;
+  triangles: number;
+}
+
+export class CityView {
+  readonly renderer: WebGLRenderer;
+  readonly scene = new Scene();
+  readonly backdrop: Backdrop;
+  readonly rig: CameraRig;
+  readonly library: ModelLibrary;
+  world: World;
+  terrain: TerrainView;
+  readonly treeBatch: ModelBatch;
+  readonly trees: TreeView;
+  readonly batches: ModelBatch[] = [];
+  private readonly hoverMarks: TileMarks;
+  private detailClock = 0;
+  readonly stats: FrameStats = { drawCalls: 0, triangles: 0 };
+
+  constructor(canvas: HTMLCanvasElement, library: ModelLibrary, world: World) {
+    this.library = library;
+    this.world = world;
+    this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = PCFShadowMap;
+    this.renderer.info.autoReset = false;
+    this.rig = new CameraRig(world.width, world.height, (x, z) => groundHeight(this.world, x, z));
+    this.backdrop = new Backdrop(this.scene, this.renderer);
+    this.backdrop.frame(world.width, world.height, SLAB_BASE);
+    this.backdrop.refreshReflections();
+    this.terrain = new TerrainView(world);
+    this.scene.add(this.terrain.group);
+    this.treeBatch = this.addBatch({ name: 'trees', full: 210, mid: 74, budget: 330_000 });
+    this.trees = new TreeView(this.treeBatch, world);
+    this.hoverMarks = new TileMarks(this.scene, { lift: 0.4, onTop: true, order: 9 });
+    this.resize();
+  }
+
+  addBatch(options: ConstructorParameters<typeof ModelBatch>[2]): ModelBatch {
+    const batch = new ModelBatch(this.scene, this.library, options);
+    this.batches.push(batch);
+    return batch;
+  }
+
+  resize(): void {
+    const { innerWidth: w, innerHeight: h, devicePixelRatio } = window;
+    this.renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+    this.renderer.setSize(w, h, false);
+    this.rig.resize(w / h);
+  }
+
+  /** Brings the drawing up to date with everything the sim marked as changed. */
+  sync(): void {
+    const { changes } = this.world;
+    if (changes.all) {
+      changes.clear();
+      return;
+    }
+    if (changes.terrain.size > 0) {
+      this.terrain.update(changes.terrain);
+      for (const i of changes.terrain) changes.tiles.add(i);
+    }
+    if (changes.tiles.size > 0) this.trees.update(changes.tiles);
+    if (changes.terrain.size + changes.tiles.size > 0) changes.clear();
+  }
+
+  setWorld(world: World): void {
+    this.world = world;
+    this.terrain.dispose();
+    this.terrain = new TerrainView(world);
+    this.scene.add(this.terrain.group);
+    this.trees.setWorld(world);
+    this.backdrop.frame(world.width, world.height, SLAB_BASE);
+    this.rig.resetTo(world.width, world.height, (x, z) => groundHeight(this.world, x, z));
+    world.changes.clear();
+  }
+
+  /** The ground under a point on screen, in pixels from the top left. */
+  groundUnder(px: number, py: number): Vector3 | null {
+    const point = new Vector2((px / window.innerWidth) * 2 - 1, 1 - (py / window.innerHeight) * 2);
+    return pickGround(this.world, this.rig.rayThrough(point).ray);
+  }
+
+  tileUnder(px: number, py: number): { x: number; y: number } | null {
+    const at = this.groundUnder(px, py);
+    if (!at) return null;
+    const x = Math.floor(at.x / TILE);
+    const y = Math.floor(at.z / TILE);
+    return this.world.inside(x, y) ? { x, y } : null;
+  }
+
+  /** Where the middle of a tile is on screen, in pixels. */
+  screenOf(x: number, y: number): { x: number; y: number } {
+    const at = new Vector3((x + 0.5) * TILE, 0, (y + 0.5) * TILE);
+    at.y = Math.max(WATER_SURFACE, groundHeight(this.world, at.x, at.z));
+    at.project(this.rig.camera);
+    return { x: ((at.x + 1) / 2) * window.innerWidth, y: ((1 - at.y) / 2) * window.innerHeight };
+  }
+
+  setHover(tile: { x: number; y: number } | null): void {
+    if (tile) this.hoverMarks.set(this.world, [{ ...tile, color: new Color(PALETTE.select), fill: 0.12, border: 0.95 }]);
+    else this.hoverMarks.clear();
+  }
+
+  updateDetail(): void {
+    const { camera } = this.rig;
+    const frustum = new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    const sphere = new Sphere();
+    const pixels = this.rig.pixelsAtOne(this.renderer.domElement.clientHeight || window.innerHeight);
+    for (const batch of this.batches)
+      batch.updateDetail(camera.position, pixels, (centre, radius) => {
+        sphere.center.copy(centre);
+        sphere.radius = radius * 1.3;
+        return frustum.intersectsSphere(sphere);
+      });
+  }
+
+  render(dt: number): void {
+    sceneUniforms.uTime.value += dt;
+    const moved = this.rig.update(dt);
+    this.detailClock -= dt;
+    if (this.detailClock <= 0 || (moved && this.detailClock < 0.08)) {
+      this.updateDetail();
+      this.detailClock = 0.2;
+    }
+    const reach = Math.min(Math.max(this.world.width, this.world.height) * TILE * 0.78, this.rig.distance * 0.75 + 60);
+    this.backdrop.follow(this.rig.camera.position, this.rig.target, reach);
+    this.renderer.info.reset();
+    this.renderer.render(this.scene, this.rig.camera);
+    this.stats.drawCalls = this.renderer.info.render.calls;
+    this.stats.triangles = this.renderer.info.render.triangles;
+  }
+}
