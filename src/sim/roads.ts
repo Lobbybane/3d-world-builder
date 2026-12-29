@@ -1,7 +1,7 @@
 /** The road network as the simulation sees it, remembered until a road changes. */
 import { TRAFFIC } from '../config/balance.ts';
 import { JUNCTIONS } from '../config/roads.ts';
-import { roadMask } from './network.ts';
+import { controlAt, roadMask, ways as countWays } from './network.ts';
 import { DIRECTIONS, Road, type Building, type World } from './world.ts';
 
 export interface Network {
@@ -30,8 +30,8 @@ export function network(world: World): Network {
     mask[i] = roadMask(world, i);
     for (let d = 0; d < 4; d++) if (mask[i] & (1 << d)) next[i * 4 + d] = i + DIRECTIONS[d].x + DIRECTIONS[d].y * world.width;
     const motorway = world.road[i] === Road.Motorway;
-    const ways = (mask[i] & 1) + ((mask[i] >> 1) & 1) + ((mask[i] >> 2) & 1) + (mask[i] >> 3);
-    const control = JUNCTIONS[world.junction[i]]?.capacity ?? 1;
+    const ways = countWays(mask[i]);
+    const control = JUNCTIONS[controlAt(world, i)]?.capacity ?? 1;
     capacity[i] = (motorway ? TRAFFIC.motorwayCapacity : TRAFFIC.streetCapacity) * (ways > 2 && !motorway ? TRAFFIC.plainJunction : 1) * control;
   }
   const made = { version: world.roadVersion, tiles: Int32Array.from(tiles), mask, ways: next, capacity };
@@ -71,4 +71,23 @@ export function findDoor(world: World, b: Pick<Building, 'x' | 'y' | 'w' | 'h' |
     if (door >= 0) return door;
   }
   return -1;
+}
+
+/** A route of road tiles with the fewest steps, or null. */
+export function shortestWay(world: World, from: number, to: number): Int32Array | null {
+  const { ways } = network(world);
+  const back = new Int32Array(world.size).fill(-2);
+  const queue = [from];
+  back[from] = -1;
+  for (let k = 0; k < queue.length && back[to] === -2; k++)
+    for (let d = 0; d < 4; d++) {
+      const n = ways[queue[k] * 4 + d];
+      if (n < 0 || back[n] !== -2) continue;
+      back[n] = queue[k];
+      queue.push(n);
+    }
+  if (back[to] === -2) return null;
+  const path: number[] = [];
+  for (let i = to; i >= 0; i = back[i]) path.push(i);
+  return Int32Array.from(path.reverse());
 }

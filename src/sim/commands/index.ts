@@ -5,10 +5,13 @@ import { planBuilding, planChange, type ChangeBuilding, type PlaceBuilding } fro
 import { planBulldoze, type Bulldoze } from './bulldoze.ts';
 import { planLoan, planRepay, planSettings, planTax, type ChangeSettings, type RepayLoan, type SetTax, type TakeLoan } from './city.ts';
 import { planLine, type PlaceWall, type PlaceWire } from './lines.ts';
+import { planJunction, type PlaceJunction } from './junction.ts';
+import { planMotorway, type PlaceMotorway } from './motorway.ts';
+import { planRail, type PlaceRail } from './rail.ts';
 import { planRoad, type PlaceRoad } from './road.ts';
 import { planZone, type PaintZone } from './zone.ts';
 
-export type Command = PlaceRoad | Bulldoze | PlaceBuilding | ChangeBuilding | PaintZone | ChangeSettings | SetTax | TakeLoan | RepayLoan | PlaceWire | PlaceWall;
+export type Command = PlaceRoad | PlaceMotorway | PlaceRail | PlaceJunction | Bulldoze | PlaceBuilding | ChangeBuilding | PaintZone | ChangeSettings | SetTax | TakeLoan | RepayLoan | PlaceWire | PlaceWall;
 
 /** Works out what a command would do, without doing it. */
 export function plan(world: World, command: Command): Plan {
@@ -22,6 +25,12 @@ function planOf(world: World, command: Command): Plan {
   switch (command.type) {
     case 'placeRoad':
       return planRoad(world, command);
+    case 'motorway':
+      return planMotorway(world, command);
+    case 'rail':
+      return planRail(world, command);
+    case 'junction':
+      return planJunction(world, command);
     case 'bulldoze':
       return planBulldoze(world, command);
     case 'placeBuilding':

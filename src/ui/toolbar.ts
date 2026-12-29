@@ -5,6 +5,9 @@ import { BULLDOZE, type Tool, type ToolController, type ToolOption } from './too
 
 const FEW = 6;
 
+/** Long lists cover part of the map, so they fold away once a tool is picked. */
+const isLong = (set: ToolSet): boolean => !set.ready && set.tools.length > FEW;
+
 export class Toolbar {
   private readonly controller: ToolController;
   private readonly sets: ToolSet[];
@@ -75,7 +78,7 @@ export class Toolbar {
     }
     this.open = set;
     this.folded = false;
-    const tool = set.tools.length <= FEW ? (this.recent.get(set.id) ?? set.tools[0]) : null;
+    const tool = set.ready ? set.tools[0] : isLong(set) ? null : (this.recent.get(set.id) ?? set.tools[0]);
     this.controller.pick(tool);
     this.backToCanvas(event);
   }
@@ -111,7 +114,7 @@ export class Toolbar {
     }
     const set = this.sets.find((s) => s.key === event.key);
     if (set) {
-      if (this.open !== set || set.tools.length > FEW) this.toggleSet(set);
+      if (this.open !== set || isLong(set)) this.toggleSet(set);
       else {
         const at = this.controller.tool ? set.tools.indexOf(this.controller.tool) : -1;
         this.choose(set, set.tools[(at + (event.shiftKey ? set.tools.length - 1 : 1)) % set.tools.length]);
@@ -127,7 +130,7 @@ export class Toolbar {
 
   private choose(set: ToolSet, tool: Tool): void {
     this.recent.set(set.id, tool);
-    this.folded = set.tools.length > FEW;
+    this.folded = isLong(set);
     this.controller.pick(tool);
   }
 
@@ -145,7 +148,10 @@ export class Toolbar {
         const parts: HTMLElement[] = [];
         let section = '';
         for (const t of set.tools) {
-          if (t.section && t.section !== section) parts.push(el('h2', { text: (section = t.section) }));
+          if (t.section && t.section !== section) {
+            section = t.section;
+            parts.push(set.ready ? el('span', { class: 'rule' }) : el('h2', { text: section }));
+          }
           const card = button(
             { class: 'tool-card', data: { testid: `tool-${t.id}` }, title: t.about ?? '', attr: { 'aria-pressed': 'false' }, on: { click: (e) => { this.choose(set, t); this.backToCanvas(e); } } },
             icon(t.icon, 48),
@@ -154,7 +160,8 @@ export class Toolbar {
           this.cards.set(t.id, card);
           parts.push(card);
         }
-        this.tray.classList.toggle('many', set.tools.length > FEW);
+        this.tray.classList.toggle('many', isLong(set));
+        this.tray.classList.toggle('slim', !!set.ready);
         this.tray.replaceChildren(...parts);
         this.tray.scrollTop = 0;
       }

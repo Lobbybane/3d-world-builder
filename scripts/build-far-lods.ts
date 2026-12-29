@@ -30,9 +30,10 @@ function budget(id: string, entry: Entry): { triangles: number; error: number; t
       return { triangles: 130, error: 0.35, tiny: 0.3 };
     case 'buildings':
       return { triangles: Math.round(330 * Math.pow(area, 0.62)), error: 0.9, tiny: 0.55 };
+    case 'rail':
+      return { triangles: 150, error: 0.12, tiny: 0.08 };
     case 'roads':
     case 'motorway':
-    case 'rail':
       return { triangles: 70, error: 0.4, tiny: 0.5 };
     default:
       return { triangles: 220, error: 0.6, tiny: 0.4 };

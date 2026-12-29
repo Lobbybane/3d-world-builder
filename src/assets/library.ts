@@ -129,7 +129,7 @@ export class ModelLibrary {
     if (ready) return Promise.resolve(ready);
     let promise = this.loading.get(file);
     if (!promise) {
-      promise = this.fetchModel(id, file).catch((error: unknown) => {
+      promise = this.fetchModel(file).catch((error: unknown) => {
         this.failed.add(file);
         console.warn(`Could not load ${file}`, error);
         return null;
@@ -146,10 +146,9 @@ export class ModelLibrary {
     return n;
   }
 
-  private async fetchModel(id: string, file: string): Promise<ModelGeometry> {
+  private async fetchModel(file: string): Promise<ModelGeometry> {
     const gltf = await this.loader.loadAsync(this.base + file);
-    const wheels = new Set((this.entry(id).wheels ?? []).map((w) => w.node));
-    const baked = bakeScene(gltf.scene, wheels);
+    const baked = bakeScene(gltf.scene);
     const nodes: ModelGeometry['nodes'] = new Map();
     let triangles = 0;
     for (const [name, { mesh, origin }] of baked.nodes) {

@@ -1,7 +1,7 @@
 /** Laying roads: levels the way, bridges water and joins what is already there. */
 import { COSTS } from '../../config/costs.ts';
 import { reshape, cornerHeld } from '../grading.ts';
-import { bridgeAxis } from '../network.ts';
+import { bridgeAxis, railAxis, sidesWhere } from '../network.ts';
 import { refuse, type Plan } from '../plan.ts';
 import { Road, type World } from '../world.ts';
 
@@ -9,13 +9,13 @@ export interface PlaceRoad {
   type: 'placeRoad';
   /** Neighbouring tiles in the order they were drawn. */
   path: number[];
-  kind: 1 | 2;
+  kind: 1;
   /** Index into BRIDGE_STYLES, for any water the road crosses. */
   bridge: number;
 }
 
 /** Travel at each step of a path: 0 east-west, 1 north-south. */
-function axisBetween(world: World, a: number, b: number): 0 | 1 {
+export function axisBetween(world: World, a: number, b: number): 0 | 1 {
   return Math.abs(a - b) === world.width ? 1 : 0;
 }
 
@@ -97,10 +97,9 @@ export function planRoad(world: World, command: PlaceRoad): Plan {
   const corners = grade(world, path, wet, targets);
   if (!corners) return refuse('The two banks are too uneven for a bridge here', path);
 
-  const fresh = path.filter((i) => world.road[i] !== command.kind && !world.bridge[i]);
-  const each = command.kind === Road.Motorway ? COSTS.motorway : COSTS.street;
+  const fresh = path.filter((i) => !world.road[i]);
   let cost = 0;
-  for (const i of fresh) cost += bridges.has(i) ? COSTS.bridge : each;
+  for (const i of fresh) cost += bridges.has(i) ? COSTS.bridge : COSTS.street;
   return {
     ok: true,
     cost,
@@ -111,7 +110,8 @@ export function planRoad(world: World, command: PlaceRoad): Plan {
     apply(edit) {
       for (const [c, level] of corners) edit.set('corners', c, level);
       for (const i of path) {
-        if (!world.bridge[i]) edit.set('road', i, command.kind);
+        // A road drawn across a motorway joins it there.
+        if (!world.road[i]) edit.set('road', i, Road.Street);
         edit.set('trees', i, 0);
         edit.set('zone', i, 0);
         const bridge = bridges.get(i);
@@ -126,15 +126,13 @@ export function planRoad(world: World, command: PlaceRoad): Plan {
 
 /** Whether a road drawn over a rail tile would make a proper level crossing. */
 function crossesRail(world: World, path: number[], k: number): boolean {
-  if (world.road[path[k]]) return true;
-  if (k === 0 || k === path.length - 1) return false;
-  const along = axisBetween(world, path[k - 1], path[k]);
-  if (along !== axisBetween(world, path[k], path[k + 1])) return false;
   const i = path[k];
-  const x = i % world.width;
-  const y = Math.floor(i / world.width);
-  const rail = (dx: number, dy: number): boolean => world.inside(x + dx, y + dy) && world.rail[world.index(x + dx, y + dy)] > 0;
-  return along === 0 ? !rail(1, 0) && !rail(-1, 0) : !rail(0, 1) && !rail(0, -1);
+  const steps = [path[k - 1], path[k + 1]].filter((n) => n !== undefined).map((n) => axisBetween(world, i, n));
+  if (world.road[i]) return steps.every((along) => along !== railAxis(world, i));
+  if (steps.length < 2 || steps[0] !== steps[1] || world.buildingAt[i]) return false;
+  const beside = sidesWhere(world, i, (n) => world.rail[n] > 0);
+  const roads = sidesWhere(world, i, (n) => world.road[n] > 0);
+  return steps[0] === 0 ? !(beside & 10) && !(roads & 5) : !(beside & 5) && !(roads & 10);
 }
 
 /** Removes trees from land that a change of level has put under water. */
@@ -153,6 +151,17 @@ export function clearDrowned(world: World, corners: Iterable<number>, clear: (ti
  * is when something nearby is in the way; roads can be laid on any slope.
  */
 export function grade(world: World, path: number[], wet: readonly boolean[], fixed: ReadonlyMap<number, number>): Map<number, number> | null {
+  const steps = path.map((tile, k) => {
+    const axes = new Set<number>();
+    if (k > 0) axes.add(axisBetween(world, path[k - 1], tile));
+    if (k + 1 < path.length) axes.add(axisBetween(world, tile, path[k + 1]));
+    return { tile, axes };
+  });
+  return gradeSteps(world, steps.filter(({ tile }, k) => !wet[k] && !world.road[tile] && !world.rail[tile]), fixed);
+}
+
+/** The same for any tiles, given which ways each is travelled: 0 east-west, 1 north-south. */
+export function gradeSteps(world: World, steps: { tile: number; axes: ReadonlySet<number> }[], fixed: ReadonlyMap<number, number>): Map<number, number> | null {
   const row = world.width + 1;
   const group = new Map<number, number>();
   const find = (c: number): number => {
@@ -181,13 +190,9 @@ export function grade(world: World, path: number[], wet: readonly boolean[], fix
     members.get(ga)!.push(...members.get(gb)!);
     members.delete(gb);
   };
-  path.forEach((i, k) => {
-    if (wet[k] || world.road[i]) return;
+  for (const { tile: i, axes } of steps) {
     const nw = Math.floor(i / world.width) * row + (i % world.width);
     const [ne, sw, se] = [nw + 1, nw + row, nw + row + 1];
-    const axes = new Set<number>();
-    if (k > 0) axes.add(axisBetween(world, path[k - 1], i));
-    if (k + 1 < path.length) axes.add(axisBetween(world, i, path[k + 1]));
     if (axes.size !== 1 || axes.has(0)) {
       join(nw, sw);
       join(ne, se);
@@ -196,7 +201,7 @@ export function grade(world: World, path: number[], wet: readonly boolean[], fix
       join(nw, ne);
       join(sw, se);
     }
-  });
+  }
   const targets = new Map(fixed);
   const level = new Map<number, number>();
   for (const [g, list] of members) {

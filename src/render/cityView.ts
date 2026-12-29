@@ -8,15 +8,19 @@ import { zoneKind, type Building, type World } from '../sim/world.ts';
 import { Backdrop } from './backdrop.ts';
 import { Badges } from './badges.ts';
 import { BuildingView } from './buildings.ts';
+import { Ballast } from './ballast.ts';
+import { CarView } from './cars.ts';
 import { CameraRig } from './cameraRig.ts';
 import { Foundations } from './foundations.ts';
 import { groundHeight, pickGround } from './ground.ts';
 import { ModelBatch } from './modelBatch.ts';
 import { OverlayView } from './overlay.ts';
+import { PeopleView } from './people.ts';
 import { PreviewView } from './preview.ts';
 import { TilePieces, roadPieces } from './roads.ts';
 import { SLAB_BASE, TerrainView } from './terrain.ts';
 import { TileMarks, type Mark } from './tileMarks.ts';
+import { TrainView } from './trains.ts';
 import { TreeView } from './trees.ts';
 
 export interface FrameStats {
@@ -39,6 +43,12 @@ export class CityView {
   readonly roads: TilePieces;
   readonly buildings: BuildingView;
   readonly preview: PreviewView;
+  readonly cars: CarView;
+  readonly trains: TrainView;
+  readonly people: PeopleView;
+  private readonly ballast: Ballast;
+  /** How fast street life runs: 0 while the city is paused. */
+  pace = 1;
   readonly overlay = new OverlayView();
   readonly badges: Badges;
   private readonly foundations: Foundations;
@@ -71,6 +81,10 @@ export class CityView {
     this.roads = new TilePieces(this.addBatch({ name: 'roads', full: 150, mid: 1e9, budget: 220_000, castShadow: false, warp: true }), roadPieces);
     this.buildings = new BuildingView(this.addBatch({ name: 'buildings', full: 330, mid: 120, budget: 640_000 }));
     this.preview = new PreviewView(this.scene, this.addBatch({ name: 'preview', full: 120, mid: 60, budget: 120_000, castShadow: false, ghost: true }));
+    this.cars = new CarView(this.addBatch({ name: 'cars', full: 420, mid: 95, budget: 150_000 }), library, world);
+    this.trains = new TrainView(this.addBatch({ name: 'trains', full: 420, mid: 60, budget: 80_000 }), world);
+    this.people = new PeopleView(this.scene, world);
+    this.ballast = new Ballast(this.scene);
     this.foundations = new Foundations(this.scene);
     this.badges = new Badges(this.scene, library);
     this.zoneMarks = new TileMarks(this.scene, { lift: 0.25, inset: 0.5, order: 4 });
@@ -114,6 +128,7 @@ export class CityView {
     if (changes.tiles.size > 0) {
       this.trees.update(changes.tiles);
       this.roads.update(this.world, changes.tiles);
+      this.ballast.refresh(this.world);
     }
     if (changes.buildings.size > 0) this.buildings.update(this.world, changes.buildings);
     if (changes.buildings.size + changes.terrain.size > 0) this.foundations.rebuild(this.world);
@@ -128,6 +143,10 @@ export class CityView {
     this.zonesDirty = true;
     this.trees.setWorld(this.world);
     this.roads.rebuild(this.world);
+    this.ballast.refresh(this.world);
+    this.cars.setWorld(this.world);
+    this.trains.setWorld(this.world);
+    this.people.setWorld(this.world);
   }
 
   setWorld(world: World): void {
@@ -210,6 +229,10 @@ export class CityView {
   render(dt: number): void {
     sceneUniforms.uTime.value += dt;
     this.buildings.animate(dt);
+    this.trains.update(dt * this.pace);
+    this.cars.blocked = this.trains.blocked;
+    this.cars.update(dt * this.pace);
+    this.people.update(dt * this.pace, this.rig.distance, this.rig.camera.position);
     if (this.zonesDirty) this.drawZones();
     this.overlay.update(this.world, dt);
     this.badges.update(this.world, dt);

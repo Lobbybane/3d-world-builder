@@ -8,7 +8,7 @@ Milestones run in order without waiting for approval. Work resumes from the firs
 - [x] M3 Buildings
 - [x] M4 Growth
 - [x] M5 Services
-- [ ] M6 Traffic
+- [x] M6 Traffic
 - [ ] M7 Atmosphere
 - [ ] M8 Sandbox
 

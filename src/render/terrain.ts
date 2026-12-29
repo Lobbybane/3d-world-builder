@@ -155,7 +155,7 @@ export const waterUniforms = { uRain: { value: 0 } };
 
 /** Road and rail pieces cover their whole tile, so the ground below them is left out. */
 function isBare(world: World, i: number): boolean {
-  return (world.road[i] > 0 || world.rail[i] > 0) && !world.bridge[i];
+  return (world.road[i] > 0) && !world.bridge[i];
 }
 
 export class TerrainView {

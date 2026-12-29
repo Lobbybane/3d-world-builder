@@ -1,5 +1,5 @@
 /** The toolbar's groups and the tools in them. */
-import { BRIDGE_STYLES } from '../config/roads.ts';
+import { BRIDGE_STYLES, JUNCTIONS } from '../config/roads.ts';
 import { BUILDINGS, type BuildingGroup, type BuildingType } from '../config/buildings.ts';
 import { ZONE_COLORS } from '../config/palette.ts';
 import { turnedSize } from '../sim/commands/building.ts';
@@ -12,6 +12,8 @@ export interface ToolSet {
   /** Key that opens it, and moves to its next tool when pressed again. */
   key: string;
   tools: Tool[];
+  /** Opens as one slim row with its first tool already in hand. */
+  ready?: boolean;
 }
 
 let bridge = 1;
@@ -93,6 +95,7 @@ export function toolSets(): ToolSet[] {
       name: 'Roads',
       icon: 'road',
       key: '1',
+      ready: true,
       tools: [
         {
           id: 'street',
@@ -102,6 +105,22 @@ export function toolSets(): ToolSet[] {
           options: [bridgeStyle],
           command: (drag, game) => ({ type: 'placeRoad', path: elbow(game.world.width, drag), kind: 1, bridge }),
         },
+        {
+          id: 'motorway',
+          name: 'Motorway',
+          icon: 'motorway',
+          hint: 'Drag to lay a fast road, two tiles wide. Run a road straight into its side to join it',
+          command: (drag, game) => ({ type: 'motorway', path: elbow(game.world.width, drag) }),
+        },
+        ...JUNCTIONS.flatMap((j, style): Tool[] =>
+          j
+            ? [{
+                id: j.id, name: j.name, icon: j.icon, section: j.at === 'junction' ? 'Where roads meet' : 'On straight roads', price: j.cost,
+                hint: `${j.hint}. Click ${j.at === 'junction' ? 'where three or four roads meet' : 'a straight stretch of road'}`,
+                command: ({ to }, game) => ({ type: 'junction', tile: game.world.index(to.x, to.y), style }),
+              }]
+            : [],
+        ),
       ],
     },
     {
@@ -128,6 +147,6 @@ export function toolSets(): ToolSet[] {
     { id: 'parks', name: 'Parks', icon: 'smallPark', key: '6', tools: inGroup('parks') },
     { id: 'leisure', name: 'Leisure', icon: 'footballStadium', key: '7', tools: inGroup('leisure') },
     { id: 'landmarks', name: 'Landmarks', icon: 'townHall', key: '8', tools: inGroup('landmarks') },
-    { id: 'transport', name: 'Transport', icon: 'station', key: '9', tools: inGroup('transport') },
+    { id: 'transport', name: 'Transport', icon: 'station', key: '9', tools: [{ id: 'rail', name: 'Railway', icon: 'rail', hint: 'Drag to lay track. Put two or more stations on it and trains will call', command: (drag, game) => ({ type: 'rail', path: elbow(game.world.width, drag) }) }, ...inGroup('transport')] },
   ];
 }

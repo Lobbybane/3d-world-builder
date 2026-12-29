@@ -54,7 +54,7 @@ export class PreviewView {
     }
     if (!plan.ok) return;
     const pieces: Piece[] = [];
-    for (const i of after.changes.tiles) if (after.road[i] !== world.road[i] || after.bridge[i] !== world.bridge[i]) pieces.push(...roadPieces(after, i));
+    for (const i of after.changes.tiles) if ((['road', 'bridge', 'rail', 'junction', 'wire', 'wall'] as const).some((layer) => after[layer][i] !== world[layer][i])) pieces.push(...roadPieces(after, i));
     for (const p of pieces) this.handles.push(this.batch.add(p.model, p.matrix, new Vector4(p.twist, 0, 0, 1)));
   }
 

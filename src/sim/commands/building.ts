@@ -2,6 +2,7 @@
 import { WELLBEING } from '../../config/balance.ts';
 import { buildingType } from '../../config/buildings.ts';
 import { cornerHeld, reshape } from '../grading.ts';
+import { railMask } from '../network.ts';
 import { refuse, type Plan } from '../plan.ts';
 import type { Building, World } from '../world.ts';
 import { clearDrowned } from './road.ts';
@@ -76,14 +77,25 @@ function nearWater(world: World, x: number, y: number, w: number, h: number): bo
   return false;
 }
 
-export function planBuilding(world: World, command: PlaceBuilding): Plan {
+/** A station stands astride straight track, so it turns to suit whatever track is there. */
+function alongTrack(world: World, command: PlaceBuilding): PlaceBuilding {
+  if (command.id !== 'station' || !world.inside(command.x, command.y)) return command;
+  const mask = railMask(world, world.index(command.x, command.y));
+  const axis = mask & 5 ? 1 : mask & 10 ? 0 : command.turn % 2;
+  return { ...command, turn: command.turn % 2 === axis ? command.turn : (command.turn + 1) % 4 };
+}
+
+export function planBuilding(world: World, given: PlaceBuilding): Plan {
+  const command = alongTrack(world, given);
+  const station = command.id === 'station';
   const type = buildingType(command.id);
   const { w, h } = turnedSize(command.id, command.turn);
   const { x, y } = command;
   const tiles: number[] = [];
   for (let ty = y; ty < y + h; ty++) for (let tx = x; tx < x + w; tx++) if (world.inside(tx, ty)) tiles.push(world.index(tx, ty));
   if (tiles.length < w * h) return refuse('It does not fit on the map', tiles);
-  const taken = tiles.filter((i) => world.road[i] || world.rail[i] || world.buildingAt[i] || world.wall[i] || world.wire[i]);
+  if (station && tiles.some((i) => world.rail[i] && !world.road[i] && !world.buildingAt[i] && railMask(world, i) & 5 && railMask(world, i) & 10)) return refuse('A station needs straight track', tiles);
+  const taken = tiles.filter((i) => world.road[i] || (world.rail[i] && !station) || world.buildingAt[i] || world.wall[i] || world.wire[i]);
   if (taken.length) return refuse(taken.some((i) => world.buildingAt[i]) ? 'Another building is in the way' : 'A road is in the way', tiles, taken);
   const wet = tiles.filter((i) => world.tileCorners(i % world.width, Math.floor(i / world.width)).filter((l) => l < 0).length >= 3);
   if (wet.length * 3 > tiles.length) return refuse('It must stand on land', tiles, wet);
@@ -102,6 +114,7 @@ export function planBuilding(world: World, command: PlaceBuilding): Plan {
       for (const i of tiles) {
         edit.set('trees', i, 0);
         edit.set('zone', i, 0);
+        if (station) edit.set('rail', i, 1);
       }
       edit.addBuilding(newBuilding(edit.world, { type: command.id, x, y, w, h, turn: command.turn, seed: command.seed, placed: true }));
     },

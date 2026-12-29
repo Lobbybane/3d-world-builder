@@ -1,6 +1,7 @@
 /** Services reach out along the roads, weaker with distance and when they serve too many. */
 import { TRAFFIC } from '../../config/balance.ts';
 import { buildingType, type ServiceKind } from '../../config/buildings.ts';
+import { railMask } from '../network.ts';
 import { network } from '../roads.ts';
 import { DIRECTIONS, type Building, type World } from '../world.ts';
 
@@ -128,12 +129,11 @@ export function railLines(world: World): Int32Array {
     line[i] = ++count;
     const queue = [i];
     for (let k = 0; k < queue.length; k++) {
-      const x = queue[k] % world.width;
-      const y = Math.floor(queue[k] / world.width);
-      for (const d of DIRECTIONS) {
-        if (!world.inside(x + d.x, y + d.y)) continue;
-        const n = world.index(x + d.x, y + d.y);
-        if (!world.rail[n] || line[n]) continue;
+      const mask = railMask(world, queue[k]);
+      for (let d = 0; d < 4; d++) {
+        if (!(mask & (1 << d))) continue;
+        const n = queue[k] + DIRECTIONS[d].x + DIRECTIONS[d].y * world.width;
+        if (line[n]) continue;
         line[n] = count;
         queue.push(n);
       }
@@ -142,11 +142,5 @@ export function railLines(world: World): Int32Array {
   return line;
 }
 
-export function stationLine(world: World, b: Building, lines: Int32Array): number {
-  for (const d of DIRECTIONS) {
-    if (!world.inside(b.x + d.x, b.y + d.y)) continue;
-    const l = lines[world.index(b.x + d.x, b.y + d.y)];
-    if (l) return l;
-  }
-  return 0;
-}
+/** The line a station stands on, or 0. */
+export const stationLine = (world: World, b: Building, lines: Int32Array): number => lines[world.index(b.x, b.y)];

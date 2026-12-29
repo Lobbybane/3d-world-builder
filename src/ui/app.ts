@@ -128,6 +128,7 @@ export class App {
     this.clock.advance(this.game, dt);
     this.input.update(dt);
     this.toolbar.setUndo(this.game.canUndo);
+    this.view.pace = this.clock.speed === 0 ? 0 : 0.7 + 0.3 * this.clock.speed;
     this.view.sync();
     this.view.render(dt);
     this.debug.frame(dt, { ...this.view.stats, tickMs: this.clock.tickMs });

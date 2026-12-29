@@ -12,6 +12,8 @@ interface Item {
   model: string;
   matrix: Matrix4;
   centre: Vector3;
+  /** Middle of the model in its own space. */
+  middle: Vector3;
   radius: number;
   /** Instance in the solid mesh, and in the see-through mesh when the model has such parts. */
   solid: number;
@@ -139,6 +141,7 @@ export class ModelBatch {
       model,
       matrix: matrix.clone(),
       centre: sphere.center.clone().applyMatrix4(matrix),
+      middle: sphere.center.clone(),
       radius: sphere.radius,
       solid: -1,
       clear: -1,
@@ -156,9 +159,13 @@ export class ModelBatch {
     const item = this.items[handle];
     if (!item) return;
     item.matrix.copy(matrix);
-    item.centre.copy(this.library.bounds(item.model).getCenter(item.centre)).applyMatrix4(matrix);
+    item.centre.copy(item.middle).applyMatrix4(matrix);
     if (item.solid >= 0) this.solid.mesh.setMatrixAt(item.solid, matrix);
     if (item.clear >= 0) this.clear.mesh.setMatrixAt(item.clear, matrix);
+  }
+
+  centreOf(handle: number, out: Vector3): Vector3 {
+    return out.copy(this.items[handle]?.centre ?? out);
   }
 
   setTint(handle: number, tint: Vector4): void {

@@ -36,6 +36,7 @@ export const PALETTE = {
   industrial: '#f2ae34',
 
   foundation: '#a59c90',
+  ballast: '#8f887e',
 
   // Lit windows and lamps.
   windowWarm: '#ffcf85',
