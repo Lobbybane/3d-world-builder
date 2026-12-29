@@ -1,13 +1,16 @@
 /** Plants the sim's tree tiles with the vendored tree models. */
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { TILE } from '../config/scale.ts';
+import type { SeasonName as Season } from '../config/sky.ts';
 import { hash01 } from '../sim/rng.ts';
 import { DIRECTIONS, type World } from '../sim/world.ts';
 import { groundHeight } from './ground.ts';
 import type { ModelBatch } from './modelBatch.ts';
 
 const SPECIES = 'abcdefgh';
-export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
+
+/** Seconds for every tree to turn with the season. */
+const TURN_SECONDS = 6;
 
 const UP = new Vector3(0, 1, 0);
 const CENTRE = new Matrix4().makeTranslation(-TILE / 2, 0, -TILE / 2);
@@ -20,7 +23,10 @@ export class TreeView {
   private readonly batch: ModelBatch;
   private world: World;
   private readonly handles = new Map<number, number[]>();
-  season: Season = 'summer';
+  season: Season = 'spring';
+  private turning: number[] = [];
+  private batchSize = 1;
+  private owed = 0;
 
   constructor(batch: ModelBatch, world: World) {
     this.batch = batch;
@@ -33,16 +39,29 @@ export class TreeView {
     this.plantAll();
   }
 
-  setSeason(season: Season): void {
+  setSeason(season: Season, atOnce = true): void {
     if (season === this.season) return;
     this.season = season;
-    this.plantAll();
+    if (atOnce) return this.plantAll();
+    // Trees turn a few at a time, in no particular order.
+    this.turning = [...this.handles.keys()].sort((a, b) => hash01(a, 3, 41) - hash01(b, 3, 41));
+    this.batchSize = Math.max(1, this.turning.length / TURN_SECONDS);
   }
 
   plantAll(): void {
+    this.turning = [];
     this.batch.removeAll();
     this.handles.clear();
     for (let i = 0; i < this.world.size; i++) if (this.world.trees[i]) this.plant(i);
+  }
+
+  /** Turns the next few trees. */
+  animate(dt: number): void {
+    if (this.turning.length === 0) return;
+    this.owed += dt * this.batchSize;
+    const n = Math.floor(this.owed);
+    this.owed -= n;
+    this.update(this.turning.splice(0, n).filter((i) => this.handles.has(i)));
   }
 
   update(tiles: Iterable<number>): void {

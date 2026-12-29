@@ -3,7 +3,7 @@ import {
   BufferAttribute, BufferGeometry, Color, DataTexture, DoubleSide, Group, LinearFilter, Mesh, MeshStandardMaterial, PlaneGeometry,
   RedFormat, UnsignedByteType, Vector2, type WebGLProgramParametersWithUniforms,
 } from 'three';
-import { GROUND_GLSL, sceneUniforms, shadeByClouds } from '../assets/material.ts';
+import { GROUND_GLSL, lamplit, misty, sceneUniforms, shadeByClouds } from '../assets/material.ts';
 import { PALETTE } from '../config/palette.ts';
 import { CHUNK, LEVEL, MAX_LEVEL, MIN_LEVEL, TILE, WATER_SURFACE } from '../config/scale.ts';
 import { hash01 } from '../sim/rng.ts';
@@ -57,6 +57,7 @@ function landMaterial(): MeshStandardMaterial {
         .replace('#include <common>', `#include <common>\nvarying vec3 vWorld;\nvarying vec3 vUp;\nuniform vec3 uSand;\nuniform vec3 uBed;\nuniform vec3 uHigh;\nuniform float uWaterY;\n${GROUND_GLSL}`)
         .replace('#include <color_fragment>', LAND_COLOR),
     );
+    shader.fragmentShader = lamplit(shader.fragmentShader);
   };
   material.customProgramCacheKey = () => 'land';
   return material;
@@ -103,6 +104,7 @@ function sideMaterial(): MeshStandardMaterial {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying float vTop;\nvarying vec3 vWorld;\nuniform vec3 uSoil;\nuniform vec3 uClay;\nuniform vec3 uRock;\nuniform vec3 uRockDark;\nuniform vec3 uSand;\nuniform float uBaseY;\nuniform float uWaterY;\n${GROUND_GLSL}`)
       .replace('#include <color_fragment>', SIDE_COLOR);
+    shader.fragmentShader = misty(shader.fragmentShader);
   };
   material.customProgramCacheKey = () => 'slab-side';
   return material;
@@ -146,7 +148,7 @@ float arc = inside.y + inside.x * inside.x * 1.8;
 float crest = smoothstep(0.045, 0.02, abs(arc)) * smoothstep(0.24, 0.12, abs(inside.x)) * smoothstep(0.35, 0.9, beat) * step(0.45, dHash(cell + 2.0));
 sea = mix(sea, uFoam, foam * 0.7 + crest * 0.45 * smoothstep(2.0, 4.0, deep) * (1.0 - vSide));
 if (vSide > 0.5) sea = mix(uShallow, uDeep, smoothstep(0.0, 9.0, uWaterY - vWorld.y)) * 1.05;
-diffuseColor.rgb = sea;
+diffuseColor.rgb = sea * (1.0 - 0.42 * uNight);
 diffuseColor.a = vSide > 0.5 ? 0.9 : clamp(mix(0.55, 0.94, smoothstep(0.0, 3.4, deep)) + foam * 0.4, 0.0, 1.0);
 `;
 
@@ -394,6 +396,7 @@ export class TerrainView {
           .replace('#include <color_fragment>', WATER_COLOR)
           .replace('#include <normal_fragment_begin>', WATER_NORMAL),
       );
+      shader.fragmentShader = lamplit(shader.fragmentShader);
     };
     material.customProgramCacheKey = () => 'water';
     return material;

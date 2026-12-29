@@ -42,6 +42,12 @@ export class TileMarks {
     parent.add(this.mesh);
   }
 
+  /** Fades the marks, and dims them after dark. */
+  dim(opacity: number, light: number): void {
+    this.mesh.material.opacity = opacity;
+    this.mesh.material.color.setScalar(light);
+  }
+
   set(world: World, marks: readonly Mark[]): void {
     this.mesh.visible = marks.length > 0;
     if (marks.length === 0) return;

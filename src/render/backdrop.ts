@@ -72,6 +72,27 @@ void main() {
 }
 `;
 
+/** A look with its colours ready for blending. */
+export interface SkyState {
+  sun: Color;
+  sunPower: number;
+  fillSky: Color;
+  fillGround: Color;
+  fillPower: number;
+  zenith: Color;
+  horizon: Color;
+  table: Color;
+  environment: number;
+  exposure: number;
+}
+
+export function skyState(look: SkyLook): SkyState {
+  return {
+    sun: new Color(look.sun), sunPower: look.sunPower, fillSky: new Color(look.fillSky), fillGround: new Color(look.fillGround), fillPower: look.fillPower,
+    zenith: new Color(look.zenith), horizon: new Color(look.horizon), table: new Color(look.table), environment: look.environment, exposure: look.exposure,
+  };
+}
+
 export class Backdrop {
   readonly sun = new DirectionalLight();
   readonly fill = new HemisphereLight();
@@ -123,7 +144,7 @@ export class Backdrop {
     this.sun.shadow.radius = 2.2;
     scene.add(this.sun, this.sun.target, this.fill);
     this.pmrem = new PMREMGenerator(renderer);
-    this.apply(SKY.day, 0);
+    this.apply(skyState(SKY.day), 0);
   }
 
   /** Puts the map in the middle of the table. */
@@ -136,17 +157,18 @@ export class Backdrop {
   }
 
   /** Sets the whole look. Call `refreshReflections` afterwards when the change is large. */
-  apply(look: SkyLook, stars: number): void {
+  apply(look: SkyState, stars: number, shadow = 1): void {
     const u = this.dome.material.uniforms;
-    (u['uZenith'].value as Color).set(look.zenith);
-    (u['uHorizon'].value as Color).set(look.horizon);
-    (u['uTable'].value as Color).set(look.table);
-    (u['uSunColor'].value as Color).set(look.sun);
+    (u['uZenith'].value as Color).copy(look.zenith);
+    (u['uHorizon'].value as Color).copy(look.horizon);
+    (u['uTable'].value as Color).copy(look.table);
+    (u['uSunColor'].value as Color).copy(look.sun);
     u['uStars'].value = stars;
-    this.sun.color.set(look.sun);
+    this.sun.color.copy(look.sun);
     this.sun.intensity = look.sunPower;
-    this.fill.color.set(look.fillSky);
-    this.fill.groundColor.set(look.fillGround);
+    this.sun.shadow.intensity = shadow;
+    this.fill.color.copy(look.fillSky);
+    this.fill.groundColor.copy(look.fillGround);
     this.fill.intensity = look.fillPower;
     this.scene.environmentIntensity = look.environment;
     this.renderer.toneMappingExposure = look.exposure;

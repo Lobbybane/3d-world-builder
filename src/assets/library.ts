@@ -2,6 +2,8 @@
 import { Box3, BufferAttribute, BufferGeometry, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { ROTORS } from '../config/motion.ts';
+import type { ModelDetails } from './details.ts';
 import { ROOT } from './root.ts';
 import { bakeScene, type BakedMesh } from './bake.ts';
 
@@ -37,9 +39,25 @@ function toGeometry(mesh: BakedMesh): BufferGeometry {
   return g;
 }
 
+/** Marks the blades of windmills and turbines, so that the material can turn them. */
+function markRotors(id: string, mesh: BakedMesh | null): void {
+  ROTORS.forEach((r, k) => {
+    if (!mesh || r.model !== id) return;
+    const { position, surface } = mesh;
+    const [along, across] = r.axis === 'x' ? [0, 2] : [2, 0];
+    for (let i = 0; i * 3 < position.length; i++) {
+      const depth = position[i * 3 + along];
+      if (depth < r.from || depth > r.to) continue;
+      if (Math.hypot(position[i * 3 + across] - r.hub[across], position[i * 3 + 1] - r.hub[1]) < r.radius) surface[i * 4 + 3] = 16 + k;
+    }
+  });
+}
+
 export class ModelLibrary {
   readonly base: string;
   entries: Record<string, ModelEntry> = {};
+  /** What moves or smokes on each model. */
+  details: Record<string, ModelDetails> = {};
   private farTable: Record<string, [number, number]> = {};
   private farData = new DataView(new ArrayBuffer(0));
   private readonly far = new Map<string, ModelGeometry>();
@@ -54,12 +72,14 @@ export class ModelLibrary {
   }
 
   async open(): Promise<void> {
-    const [manifest, table, data] = await Promise.all([
+    const [manifest, table, data, details] = await Promise.all([
       fetch(`${this.base}manifest.json`).then((r) => r.json() as Promise<{ models: Record<string, ModelEntry> }>),
       fetch(`${this.base}far.json`).then((r) => r.json() as Promise<Record<string, [number, number]>>),
       fetch(`${this.base}far.bin`).then((r) => r.arrayBuffer()),
+      fetch(`${this.base}details.json`).then((r) => r.json() as Promise<Record<string, ModelDetails>>),
     ]);
     this.entries = manifest.models;
+    this.details = details;
     this.farTable = table;
     this.farData = new DataView(data);
   }
@@ -97,6 +117,7 @@ export class ModelLibrary {
       mesh.color[i * 4 + 3] = 255;
       for (let k = 0; k < 4; k++) mesh.surface[i * 4 + k] = d.getUint8(at + 12 + k);
     }
+    markRotors(id, mesh);
     const model: ModelGeometry = {
       solid: count > 0 ? toGeometry(mesh) : null,
       clear: null,
@@ -129,7 +150,7 @@ export class ModelLibrary {
     if (ready) return Promise.resolve(ready);
     let promise = this.loading.get(file);
     if (!promise) {
-      promise = this.fetchModel(file).catch((error: unknown) => {
+      promise = this.fetchModel(id, file).catch((error: unknown) => {
         this.failed.add(file);
         console.warn(`Could not load ${file}`, error);
         return null;
@@ -146,9 +167,10 @@ export class ModelLibrary {
     return n;
   }
 
-  private async fetchModel(file: string): Promise<ModelGeometry> {
+  private async fetchModel(id: string, file: string): Promise<ModelGeometry> {
     const gltf = await this.loader.loadAsync(this.base + file);
     const baked = bakeScene(gltf.scene);
+    markRotors(id, baked.solid);
     const nodes: ModelGeometry['nodes'] = new Map();
     let triangles = 0;
     for (const [name, { mesh, origin }] of baked.nodes) {

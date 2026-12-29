@@ -19,11 +19,6 @@ export const PALETTE = {
   foam: '#f1fbfb',
   snow: '#f3f7fc',
 
-  // Seasonal grass.
-  grassSpring: '#7dbb4a',
-  grassAutumn: '#a69a4a',
-  grassWinter: '#8d9a62',
-
   // Selection and placement.
   good: '#5fd08a',
   bad: '#f0705a',
@@ -42,6 +37,19 @@ export const PALETTE = {
   windowWarm: '#ffcf85',
   windowCool: '#dcebff',
   lamp: '#ffd9a0',
+  shopLight: '#ffe6c4',
+  signLight: '#9fd0ff',
+  yardLight: '#ffc27a',
+
+  // Weather and effects.
+  cloud: '#ffffff',
+  cloudShade: '#cfdcea',
+  rain: '#dcebf5',
+  smoke: '#d9d6d0',
+  soot: '#6f6862',
+  dust: '#dccdb0',
+  flameCore: '#ffc23d',
+  flame: '#ff5a14',
 } as const;
 
 /** By zone kind: none, homes, shops, industry. */
@@ -82,21 +90,37 @@ export interface SkyLook {
   exposure: number;
 }
 
-export const SKY: Record<'day' | 'golden' | 'dusk' | 'night', SkyLook> = {
+export type SkyName = 'night' | 'dawn' | 'golden' | 'day' | 'dusk';
+export const SKY: Record<SkyName, SkyLook> = {
   day: {
     sun: '#fff1dc', sunPower: 3.0, fillSky: '#cfe0f4', fillGround: '#c2b79a', fillPower: 1.55,
     zenith: '#7fb6e6', horizon: '#e4eef2', table: '#d5e2e0', environment: 0.55, exposure: 0.84,
   },
   golden: {
-    sun: '#ffc98f', sunPower: 2.9, fillSky: '#c9c6e6', fillGround: '#a08a6a', fillPower: 0.85,
-    zenith: '#8aa5d8', horizon: '#ffdcb4', table: '#ecd3b8', environment: 0.42, exposure: 0.86,
+    sun: '#ffc98f', sunPower: 3.1, fillSky: '#c3c6ec', fillGround: '#b09874', fillPower: 1.05,
+    zenith: '#8aa9dc', horizon: '#ffdcb4', table: '#ecd3b8', environment: 0.45, exposure: 0.86,
+  },
+  dawn: {
+    sun: '#ffbf9c', sunPower: 2.7, fillSky: '#bdc2ee', fillGround: '#a8959c', fillPower: 1.75,
+    zenith: '#7690cf', horizon: '#ffcdbb', table: '#c9b9c4', environment: 0.4, exposure: 0.92,
   },
   dusk: {
-    sun: '#c79ad0', sunPower: 0.8, fillSky: '#8c93cf', fillGround: '#55507a', fillPower: 1.0,
-    zenith: '#3f4c8c', horizon: '#d99aa0', table: '#77759f', environment: 0.34, exposure: 0.95,
+    sun: '#ffa283', sunPower: 2.6, fillSky: '#a9aee8', fillGround: '#8f82a6', fillPower: 1.9,
+    zenith: '#46549a', horizon: '#e8a59c', table: '#8d83ab', environment: 0.36, exposure: 0.95,
   },
   night: {
-    sun: '#9db8f2', sunPower: 0.75, fillSky: '#5570b8', fillGround: '#28325a', fillPower: 0.95,
+    sun: '#c2cff2', sunPower: 1.5, fillSky: '#a3b2de', fillGround: '#6a7093', fillPower: 1.75,
     zenith: '#141d42', horizon: '#33406f', table: '#262f58', environment: 0.3, exposure: 1.0,
   },
 };
+
+/** The tint each kind of weather gives the sky, before it takes on the brightness of the hour. */
+export const WEATHER_TINT = { clear: '#ffffff', cloudy: '#dfe6ee', rain: '#c3d0de', snow: '#e9eff7', fog: '#e6e6e4' } as const;
+
+/** Grass in its light and dark patches through the year. */
+export const SEASON_GRASS = {
+  spring: { grass: '#86bd52', light: '#a6d067', dark: '#6aa844' },
+  summer: { grass: '#8cb65a', light: '#a3c56a', dark: '#74a44e' },
+  autumn: { grass: '#a9a650', light: '#c3b45e', dark: '#8f9a4a' },
+  winter: { grass: '#98a46c', light: '#adb27e', dark: '#839460' },
+} as const;

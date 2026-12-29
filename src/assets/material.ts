@@ -3,15 +3,16 @@
  * the terrain so lawns and land always match. Season, snow, rain, night and cloud shadows are
  * uniforms, so the whole diorama changes together.
  */
-import { Color, DataTexture, DoubleSide, FrontSide, MeshStandardMaterial, Vector2, type WebGLProgramParametersWithUniforms } from 'three';
-import { PALETTE } from '../config/palette.ts';
+import { Color, DataTexture, DoubleSide, FrontSide, MeshStandardMaterial, Vector2, Vector4, type WebGLProgramParametersWithUniforms } from 'three';
+import { ROTORS } from '../config/motion.ts';
+import { PALETTE, SEASON_GRASS } from '../config/palette.ts';
 
 /** Shared by the city material, terrain and water. Changing a value changes the whole scene. */
 export const sceneUniforms = {
   uTime: { value: 0 },
-  uGrass: { value: new Color(PALETTE.grass) },
-  uGrassLight: { value: new Color(PALETTE.grassLight) },
-  uGrassDark: { value: new Color(PALETTE.grassDark) },
+  uGrass: { value: new Color(SEASON_GRASS.summer.grass) },
+  uGrassLight: { value: new Color(SEASON_GRASS.summer.light) },
+  uGrassDark: { value: new Color(SEASON_GRASS.summer.dark) },
   uSnowColor: { value: new Color(PALETTE.snow) },
   /** 0 to 1: snow lying, wetness, night, share of windows lit, autumn or winter foliage. */
   uSnow: { value: 0 },
@@ -27,6 +28,15 @@ export const sceneUniforms = {
   uOverlay: { value: null as DataTexture | null },
   uOverlayOn: { value: 0 },
   uMap: { value: new Vector2(1, 1) },
+  /** Low mist: how thick, its colour as shown on screen, and its slow drift. */
+  uFog: { value: 0 },
+  uFogColor: { value: new Color(1, 1, 1) },
+  /** Pools of lamplight: colour, with the height of the ground in alpha. See lightMap.ts. */
+  uLamps: { value: null as DataTexture | null },
+  uLampSpan: { value: new Vector4(1, 1, 0, 1) },
+  /** Middles of turning blades (x, y, z) and how fast they turn; axis x when negative. */
+  uHubs: { value: ROTORS.map((r) => new Vector4(...r.hub, r.axis === 'x' ? -r.speed : r.speed)) },
+  uWind: { value: 0 },
 };
 
 /** Noise, ground colour, snow and cloud shadow, in world space. */
@@ -47,6 +57,10 @@ uniform vec2 uCloudDrift;
 uniform sampler2D uOverlay;
 uniform float uOverlayOn;
 uniform vec2 uMap;
+uniform float uFog;
+uniform vec3 uFogColor;
+uniform sampler2D uLamps;
+uniform vec4 uLampSpan;
 
 float dHash(vec2 p) {
   vec3 q = fract(vec3(p.xyx) * 0.1031);
@@ -68,9 +82,10 @@ vec3 grassAt(vec2 p) {
 }
 vec3 snowOver(vec3 c, float up, vec2 p) {
   if (uSnow <= 0.0) return c;
-  float patchy = dNoise(p / 3.1) * 0.5 + dNoise(p / 0.9) * 0.25;
-  float cover = smoothstep(1.02 - uSnow * 0.72, 1.12 - uSnow * 0.55, up + patchy * 0.22);
-  return mix(c, uSnowColor, cover * min(1.0, uSnow * 1.25));
+  // Lies in clean-edged patches that grow together, on flat ground first and steep roofs last.
+  float patchy = dNoise(p / 7.3) * 0.62 + dNoise(p / 2.1) * 0.26 + dNoise(p / 0.7) * 0.06;
+  float edge = mix(1.5, 0.28, uSnow);
+  return mix(c, uSnowColor, smoothstep(edge, edge + 0.07, up * 0.72 + patchy * 0.72));
 }
 /** Paints an overlay over everything, keeping a little of the light and dark underneath. */
 vec3 overlaid(vec3 c, vec2 p) {
@@ -78,6 +93,24 @@ vec3 overlaid(vec3 c, vec2 p) {
   vec4 o = texture2D(uOverlay, p / uMap);
   float tone = clamp(dot(c, vec3(0.3, 0.6, 0.1)) * 1.5 + 0.55, 0.6, 1.15);
   return mix(c, o.rgb * tone, o.a * uOverlayOn);
+}
+/** Lamplight falling on a point. It fades with height above the ground. */
+vec3 lampLight(vec3 p) {
+  if (uNight <= 0.0) return vec3(0.0);
+  vec4 lamp = texture2D(uLamps, p.xz / uLampSpan.xy);
+  float up = max(p.y - (lamp.a * uLampSpan.w + uLampSpan.z) - 0.6, 0.0);
+  return lamp.rgb * lamp.rgb * exp(-up / 6.5) * uNight;
+}
+/** Dark tarmac still catches a visible pool of light. */
+vec3 underLamp(vec3 c, vec3 p) {
+  return mix(c, vec3(0.32), 0.38) * lampLight(p);
+}
+/** Mist lies on the ground in slow banks and thins out upwards, so roofs always stand clear. */
+vec3 misted(vec3 c, vec3 p) {
+  if (uFog <= 0.0) return c;
+  float bank = dNoise((p.xz + vec2(uTime * 2.1, uTime * 1.2)) / 74.0) * 0.65 + dNoise((p.xz - vec2(uTime * 1.6, 0.0)) / 29.0) * 0.35;
+  float low = exp(-max(p.y - 1.5, 0.0) / 10.0) * smoothstep(-16.0, -1.0, p.y);
+  return mix(c, uFogColor, clamp(uFog * (0.1 + low * (0.28 + 0.62 * bank)), 0.0, 0.86));
 }
 float cloudShade(vec2 p) {
   if (uCloud <= 0.0) return 1.0;
@@ -109,6 +142,25 @@ vSeed = 0.0;
   vTint = getBatchingColor(getIndirectIndex(gl_DrawID));
 #endif
 `;
+
+/** Turns windmill sails and turbine blades. Their surface number is 16 plus the number of their hub. */
+const SPIN_HEAD = /* glsl */ `
+uniform vec4 uHubs[${ROTORS.length}];
+uniform float uWind;
+vec3 spun(vec3 p, bool point) {
+  vec4 hub = uHubs[int(surface.w) - 16];
+  float angle = uWind * abs(hub.w);
+  float c = cos(angle);
+  float s = sin(angle);
+  vec3 o = point ? hub.xyz : vec3(0.0);
+  vec3 q = p - o;
+  if (hub.w < 0.0) q = vec3(q.x, c * q.y - s * q.z, s * q.y + c * q.z);
+  else q = vec3(c * q.x - s * q.y, s * q.x + c * q.y, q.z);
+  return q + o;
+}
+`;
+const SPIN_NORMAL = '#include <beginnormal_vertex>\nif (surface.w > 15.5) objectNormal = spun(objectNormal, false);';
+const SPIN_VERTEX = '#include <begin_vertex>\nif (surface.w > 15.5) transformed = spun(position, true);';
 
 /** Bends a tile-sized model over uneven ground. The bend travels in the instance colour's red. */
 const WARP_VERTEX = /* glsl */ `
@@ -177,7 +229,8 @@ float contact = mix(0.74, 1.0, smoothstep(0.0, 3.2, vLocal.y));
 paint *= mix(1.0, contact, 1.0 - smoothstep(0.2, 0.7, abs(upness)));
 paint *= mix(0.8, 1.0, smoothstep(-0.9, -0.1, upness));
 if (kind != 4.0) {
-  paint = snowOver(paint, kind == 3.0 ? upness - 0.25 : upness, vWorld.xz);
+  // Traffic keeps streets half clear.
+  paint = mix(paint, snowOver(paint, kind == 3.0 ? upness - 0.25 : upness, vWorld.xz), kind == 6.0 ? 0.5 : 1.0);
   paint *= mix(1.0, kind == 6.0 ? 0.62 : 0.82, uWet * smoothstep(0.0, 0.6, upness));
 }
 // Empty buildings fade to a tired grey.
@@ -206,6 +259,7 @@ const EMISSIVE_FRAGMENT = /* glsl */ `
     vec3 tone = mix(uWindowWarm, uWindowCool, step(0.84, pick));
     totalEmissiveRadiance += tone * lit * uNight * (0.55 + 0.75 * pick) * (upness > 0.6 ? 0.25 : 1.0);
   }
+  totalEmissiveRadiance += underLamp(diffuseColor.rgb, vWorld);
   totalEmissiveRadiance += vColor.rgb * vSurface.z * mix(0.35, 2.4, uNight) * (kind == 4.0 ? 1.0 : 0.0);
 }
 `;
@@ -215,6 +269,39 @@ float roughnessFactor = clamp(vSurface.x, 0.12, 1.0);
 if (kind == 3.0) roughnessFactor = min(roughnessFactor, 0.22);
 roughnessFactor = mix(roughnessFactor, kind == 6.0 ? 0.16 : 0.4, uWet * smoothstep(0.3, 0.8, upness) * 0.85);
 `;
+
+/** Mist goes on last, in screen colours, so it matches the backdrop exactly. */
+export const misty = (fragment: string): string => fragment.replace('#include <fog_fragment>', 'gl_FragColor.rgb = misted(gl_FragColor.rgb, vWorld);');
+
+/** Adds lamplight to a material that has no glow of its own. */
+export const lamplit = (fragment: string): string =>
+  fragment.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += underLamp(diffuseColor.rgb, vWorld);');
+
+/** A plain painted material for things made in code, with the same snow, lamplight and mist as the models. */
+export function plainMaterial(paint: string): MeshStandardMaterial {
+  const material = new MeshStandardMaterial({ color: paint, roughness: 0.95 });
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, sceneUniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWorld;\nvarying float vUpness;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        mat4 place = modelMatrix;
+        #ifdef USE_INSTANCING
+          place = place * instanceMatrix;
+        #endif
+        vWorld = (place * vec4(position, 1.0)).xyz;
+        vUpness = normalize(mat3(place) * normal).y;`);
+    shader.fragmentShader = shadeByClouds(
+      lamplit(
+        shader.fragmentShader
+          .replace('#include <common>', `#include <common>\nvarying vec3 vWorld;\nvarying float vUpness;\n${GROUND_GLSL}`)
+          .replace('#include <color_fragment>', 'diffuseColor.rgb = overlaid(snowOver(diffuseColor.rgb, vUpness, vWorld.xz), vWorld.xz);'),
+      ),
+    );
+  };
+  material.customProgramCacheKey = () => 'plain';
+  return material;
+}
 
 export interface CityMaterialOptions {
   /** For glass and other see-through parts. */
@@ -232,6 +319,8 @@ function patch(shader: WebGLProgramParametersWithUniforms, { warp, ghost }: City
     .replace('#include <common>', `#include <common>\n${VERTEX_HEAD}${ghost ? 'varying vec3 vGhost;\nuniform vec3 uGood;\nuniform vec3 uBad;' : ''}`)
     .replace('#include <color_vertex>', COLOR_VERTEX)
     .replace('#include <worldpos_vertex>', WORLD_VERTEX + (ghost ? 'vGhost = vTint.a > 0.5 ? uGood : uBad;\n' : '') + (bent ? 'vTint = vec4(1.0);\n' : ''));
+  shader.vertexShader = shader.vertexShader.replace('attribute vec4 surface;', `attribute vec4 surface;${SPIN_HEAD}`);
+  if (!bent) shader.vertexShader = shader.vertexShader.replace('#include <beginnormal_vertex>', SPIN_NORMAL).replace('#include <begin_vertex>', SPIN_VERTEX);
   if (bent) shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', WARP_VERTEX).replace('#include <defaultnormal_vertex>', WARP_NORMAL);
   shader.fragmentShader = shader.fragmentShader
     .replace('#include <common>', `#include <common>\n${FRAGMENT_HEAD}${ghost ? 'varying vec3 vGhost;' : ''}`)
@@ -242,9 +331,9 @@ function patch(shader: WebGLProgramParametersWithUniforms, { warp, ghost }: City
   shader.fragmentShader = shadeByClouds(shader.fragmentShader);
 }
 
-/** Dims direct light under drifting clouds. */
+/** Dims direct light under drifting clouds and lays the mist over the finished colour. */
 export function shadeByClouds(fragment: string): string {
-  return fragment.replace(
+  return misty(fragment).replace(
     '#include <lights_fragment_end>',
     '#include <lights_fragment_end>\n{ float shade = cloudShade(vWorld.xz); reflectedLight.directDiffuse *= shade; reflectedLight.directSpecular *= shade; }',
   );

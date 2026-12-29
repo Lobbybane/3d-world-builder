@@ -12,6 +12,7 @@ import { overlayPanel } from './overlayPanel.ts';
 import { settingsPanel } from './settingsPanel.ts';
 import { SidePanel } from './sidePanel.ts';
 import { TopBar } from './topBar.ts';
+import { Soundscape } from './soundscape.ts';
 import { Toolbar } from './toolbar.ts';
 import { ToolController, type Tile } from './tools.ts';
 import { toolSets } from './toolSets.ts';
@@ -26,6 +27,7 @@ export class App {
   readonly side: SidePanel;
   readonly toolbar: Toolbar;
   readonly input: CameraInput;
+  readonly sounds: Soundscape;
   private readonly topBar: TopBar;
   private readonly debug: DebugPanel;
   private since = 0;
@@ -34,11 +36,12 @@ export class App {
   constructor(ui: HTMLElement, canvas: HTMLCanvasElement, view: CityView, game: Game) {
     this.view = view;
     this.game = game;
+    this.sounds = new Soundscape(view);
     this.tools = new ToolController(ui, view, () => this.game);
     this.topBar = new TopBar(ui, this.clock, {
       budget: () => this.side.toggle(() => budgetPanel(() => this.game.world, this.run), 'budget'),
       overlays: () => this.toggleOverlays(),
-      settings: () => this.side.toggle(() => settingsPanel(() => this.game.world.settings, this.run), 'settings'),
+      settings: () => this.side.toggle(() => settingsPanel(() => this.game.world.settings, this.run, this.sounds.controls()), 'settings'),
     });
     this.side = new SidePanel(ui);
     this.side.onChange = (id) => {
@@ -48,6 +51,8 @@ export class App {
     this.toolbar = new Toolbar(ui, canvas, this.tools, toolSets(), () => this.undo());
     const budget = (): boolean => this.game.world.settings.money === 'budget';
     this.toolbar.showCost = this.tools.showCost = budget;
+    this.tools.onDone = (command) => this.sounds.done(command);
+    this.tools.onRefused = () => this.sounds.sound.play('error');
     this.tools.onInspect = (tile) => this.inspect(tile);
     this.tools.onPick = (tool) => {
       view.setPlanning(tool?.id.startsWith('zone') ?? false);
@@ -57,6 +62,7 @@ export class App {
     this.debug = new DebugPanel(ui);
     this.topBar.update(game.world);
     window.addEventListener('keydown', (e) => this.key(e));
+    ui.addEventListener('click', (e) => e.target instanceof Element && e.target.closest('button') && this.sounds.sound.play('click'));
     // After the mouse the keyboard goes back to the city, so Space pauses and does not press a button again.
     let mouse = false;
     ui.addEventListener('pointerdown', () => (mouse = true));
@@ -73,7 +79,9 @@ export class App {
   };
 
   private undo(): void {
-    if (this.game.undo()) this.tools.refresh();
+    if (!this.game.undo()) return;
+    this.tools.refresh();
+    this.sounds.sound.play('click');
   }
 
   private toggleOverlays(): void {
@@ -131,6 +139,7 @@ export class App {
     this.view.pace = this.clock.speed === 0 ? 0 : 0.7 + 0.3 * this.clock.speed;
     this.view.sync();
     this.view.render(dt);
+    this.sounds.update(dt);
     this.debug.frame(dt, { ...this.view.stats, tickMs: this.clock.tickMs });
     this.since += dt;
     if (this.since < REFRESH) return;

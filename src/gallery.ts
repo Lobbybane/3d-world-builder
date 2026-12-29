@@ -1,8 +1,6 @@
 /** Every model on a turntable, for judging the art. Open /gallery. */
 import { Color, Matrix4, OrthographicCamera, Vector3 } from 'three';
 import { ModelLibrary, type Detail } from './assets/library.ts';
-import { sceneUniforms } from './assets/material.ts';
-import { SKY } from './config/palette.ts';
 import { LEVEL, TILE } from './config/scale.ts';
 import { CityView } from './render/cityView.ts';
 import { CameraInput } from './render/input.ts';
@@ -65,9 +63,8 @@ function show(): void {
 }
 
 function light(): void {
-  view.backdrop.apply(state.night ? SKY.night : SKY.day, state.night ? 1 : 0);
-  view.backdrop.refreshReflections();
-  sceneUniforms.uNight.value = state.night ? 1 : 0;
+  Object.assign(view.world.settings, { time: state.night ? 'night' : 'day', weather: 'clear', season: 'summer' });
+  view.atmosphere.reset();
 }
 
 const filter = el('input', { attr: { type: 'search', placeholder: 'Find a model', 'aria-label': 'Find a model' } });

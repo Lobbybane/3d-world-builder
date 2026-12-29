@@ -16,4 +16,7 @@ export const PEOPLE = {
   near: 95,
   /** Seconds before someone reaches wherever they were going. */
   trip: [40, 140],
+  /** Visitors strolling about parks and sights: how many at most, and how near the view they must be. */
+  visitors: 150,
+  visitRange: 230,
 } as const;

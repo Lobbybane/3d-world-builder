@@ -49,6 +49,8 @@ export class CarView {
   private readonly library: ModelLibrary;
   private world: World;
   private readonly cars: Car[] = [];
+  /** Called with every vehicle on the road as it moves, for its headlights. */
+  onPose: ((matrix: Matrix4, reach: number) => void) | null = null;
   private readonly fleets = new Map<Fleet, { models: string[]; weights: number[]; total: number }>();
   private clock = 0;
   private nextCar = 0;
@@ -324,5 +326,6 @@ export class CarView {
     const x = (tile % world.width) * TILE + point.x + point.dz * c.over;
     const z = Math.floor(tile / world.width) * TILE + point.z - point.dx * c.over;
     this.batch.move(c.handle, vehicleMatrix(world, x, z, point.dx, point.dz, c.reach * 0.7, Math.max(0.01, c.size), this.matrix));
+    this.onPose?.(this.matrix, c.reach);
   }
 }

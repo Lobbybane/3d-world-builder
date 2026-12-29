@@ -1,5 +1,6 @@
 /** Stone foundations under buildings that stand on a slope. */
-import { BoxGeometry, InstancedMesh, Matrix4, MeshStandardMaterial, Quaternion, Vector3, type Scene } from 'three';
+import { BoxGeometry, InstancedMesh, Matrix4, Quaternion, Vector3, type MeshStandardMaterial, type Scene } from 'three';
+import { plainMaterial } from '../assets/material.ts';
 import { PALETTE } from '../config/palette.ts';
 import { LEVEL, TILE } from '../config/scale.ts';
 import type { World } from '../sim/world.ts';
@@ -15,7 +16,7 @@ export class Foundations {
   }
 
   private make(capacity: number): InstancedMesh<BoxGeometry, MeshStandardMaterial> {
-    const mesh = new InstancedMesh(new BoxGeometry(1, 1, 1).translate(0, -0.5, 0), new MeshStandardMaterial({ color: PALETTE.foundation, roughness: 0.95 }), capacity);
+    const mesh = new InstancedMesh(new BoxGeometry(1, 1, 1).translate(0, -0.5, 0), plainMaterial(PALETTE.foundation), capacity);
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.frustumCulled = false;
     mesh.name = 'foundations';

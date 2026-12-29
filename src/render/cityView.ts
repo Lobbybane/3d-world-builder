@@ -5,18 +5,25 @@ import type { ModelLibrary } from '../assets/library.ts';
 import { ZONE_COLORS, PALETTE } from '../config/palette.ts';
 import { TILE, WATER_SURFACE } from '../config/scale.ts';
 import { zoneKind, type Building, type World } from '../sim/world.ts';
+import { Atmosphere } from './atmosphere.ts';
 import { Backdrop } from './backdrop.ts';
 import { Badges } from './badges.ts';
 import { BuildingView } from './buildings.ts';
 import { Ballast } from './ballast.ts';
 import { CarView } from './cars.ts';
 import { CameraRig } from './cameraRig.ts';
+import { Clouds } from './clouds.ts';
 import { Foundations } from './foundations.ts';
 import { groundHeight, pickGround } from './ground.ts';
+import { Headlights } from './headlights.ts';
+import { LightMap } from './lightMap.ts';
 import { ModelBatch } from './modelBatch.ts';
 import { OverlayView } from './overlay.ts';
 import { PeopleView } from './people.ts';
+import { Precipitation } from './precipitation.ts';
 import { PreviewView } from './preview.ts';
+import { Puffs } from './puffs.ts';
+import { RideView } from './rides.ts';
 import { TilePieces, roadPieces } from './roads.ts';
 import { SLAB_BASE, TerrainView } from './terrain.ts';
 import { TileMarks, type Mark } from './tileMarks.ts';
@@ -46,6 +53,14 @@ export class CityView {
   readonly cars: CarView;
   readonly trains: TrainView;
   readonly people: PeopleView;
+  readonly atmosphere: Atmosphere;
+  readonly rides: RideView;
+  readonly puffs: Puffs;
+  readonly lightMap = new LightMap();
+  private readonly headlights: Headlights;
+  private readonly clouds: Clouds;
+  private readonly precipitation: Precipitation;
+  private readonly lightColor = new Color();
   private readonly ballast: Ballast;
   /** How fast street life runs: 0 while the city is paused. */
   pace = 1;
@@ -83,7 +98,15 @@ export class CityView {
     this.preview = new PreviewView(this.scene, this.addBatch({ name: 'preview', full: 120, mid: 60, budget: 120_000, castShadow: false, ghost: true }));
     this.cars = new CarView(this.addBatch({ name: 'cars', full: 420, mid: 95, budget: 150_000 }), library, world);
     this.trains = new TrainView(this.addBatch({ name: 'trains', full: 420, mid: 60, budget: 80_000 }), world);
-    this.people = new PeopleView(this.scene, world);
+    this.people = new PeopleView(this.scene, library, world);
+    this.rides = new RideView(this.addBatch({ name: 'rides', full: 200, mid: 60, budget: 80_000 }), library);
+    this.puffs = new Puffs(this.scene, library);
+    this.headlights = new Headlights(this.scene);
+    this.clouds = new Clouds(this.scene);
+    this.precipitation = new Precipitation(this.scene);
+    this.atmosphere = new Atmosphere(this.backdrop);
+    this.atmosphere.onSeason = (season, atOnce) => this.trees.setSeason(season, atOnce);
+    this.buildings.onBuild = (x, z, size) => this.puffs.burst(x, groundHeight(this.world, x, z), z, size);
     this.ballast = new Ballast(this.scene);
     this.foundations = new Foundations(this.scene);
     this.badges = new Badges(this.scene, library);
@@ -102,13 +125,14 @@ export class CityView {
   /** Low graphics drops shadows and sharpness, for slow computers. */
   setQuality(quality: 'high' | 'low'): void {
     this.quality = quality;
+    this.precipitation.setQuality(quality);
     this.backdrop.sun.castShadow = quality === 'high';
     this.resize();
   }
 
   resize(): void {
     const { innerWidth: w, innerHeight: h, devicePixelRatio } = window;
-    this.renderer.setPixelRatio(this.quality === 'low' ? 0.75 : Math.min(2, devicePixelRatio));
+    this.renderer.setPixelRatio(this.quality === 'low' ? 0.6 : Math.min(2, devicePixelRatio));
     this.renderer.setSize(w, h, false);
     this.rig.resize(w / h);
   }
@@ -130,7 +154,12 @@ export class CityView {
       this.roads.update(this.world, changes.tiles);
       this.ballast.refresh(this.world);
     }
-    if (changes.buildings.size > 0) this.buildings.update(this.world, changes.buildings);
+    if (changes.buildings.size > 0) {
+      this.buildings.update(this.world, changes.buildings);
+      this.rides.update(this.world, changes.buildings);
+      this.puffs.refresh();
+    }
+    this.lightMap.refresh();
     if (changes.buildings.size + changes.terrain.size > 0) this.foundations.rebuild(this.world);
     this.zonesDirty = true;
     this.badges.refresh();
@@ -139,6 +168,9 @@ export class CityView {
 
   private rebuild(): void {
     this.buildings.rebuild(this.world);
+    this.rides.rebuild(this.world);
+    this.puffs.refresh();
+    this.lightMap.refresh();
     this.foundations.rebuild(this.world);
     this.zonesDirty = true;
     this.trees.setWorld(this.world);
@@ -151,6 +183,7 @@ export class CityView {
 
   setWorld(world: World): void {
     this.world = world;
+    this.atmosphere.reset();
     this.terrain.dispose();
     this.terrain = new TerrainView(world);
     this.scene.add(this.terrain.group);
@@ -228,10 +261,21 @@ export class CityView {
 
   render(dt: number): void {
     sceneUniforms.uTime.value += dt;
+    const { atmosphere, rig, world } = this;
+    atmosphere.update(world, this.pace > 0 ? dt : 0, dt);
+    this.zoneMarks.dim(this.planning ? 1 : 1 - 0.7 * atmosphere.snow, 1 - 0.55 * atmosphere.night);
+    this.trees.animate(dt);
+    this.rides.animate(this.pace > 0 ? dt : 0);
+    this.puffs.update(world, dt, rig.target);
+    this.lightMap.update(world, dt);
+    this.clouds.update(this.pace > 0 ? dt : 0, world.width, world.height, atmosphere.look.cover, atmosphere.look.wind, atmosphere.night, rig.camera.position);
+    this.precipitation.update(dt, atmosphere.look.rain, atmosphere.look.snow, rig.target, rig.distance, world.width, world.height, atmosphere.lightOn(this.lightColor));
+    this.cars.onPose = this.headlights.begin(Math.max(atmosphere.night, atmosphere.look.rain * 0.35)) ? (m, reach) => this.headlights.add(m, reach) : null;
     this.buildings.animate(dt);
     this.trains.update(dt * this.pace);
     this.cars.blocked = this.trains.blocked;
     this.cars.update(dt * this.pace);
+    this.headlights.end();
     this.people.update(dt * this.pace, this.rig.distance, this.rig.camera.position);
     if (this.zonesDirty) this.drawZones();
     this.overlay.update(this.world, dt);

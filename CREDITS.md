@@ -6,7 +6,9 @@ copied unchanged from the commit named in `public/models/manifest.json`; `far.bi
 made by `scripts/build-far-lods.ts`, and `people.bin` holds light copies of the same project's dressed figures,
 posed and simplified by `scripts/bake-people.ts`.
 
-**Code adapted from the same project** is used under the MIT licence, kept in
+`details.json`, made by `scripts/scan-details.ts`, lists where that project's models have chimneys, rides and paths.
+
+**Code adapted from the same project** (the sound engine in `src/assets/sound.ts`) is used under the MIT licence, kept in
 `public/models/LICENSE-city-builder-code.txt`.
 
 **[Three.js](https://threejs.org)** is used under the MIT licence.
