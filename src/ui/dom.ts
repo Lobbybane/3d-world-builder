@@ -1,4 +1,6 @@
 /** Tiny helpers for building the interface. */
+import { ROOT } from '../assets/root.ts';
+
 type Child = Node | string | null | undefined | false;
 
 interface Props {
@@ -29,7 +31,7 @@ export function button(props: Props, ...children: Child[]): HTMLButtonElement {
 }
 
 export function icon(name: string, size = 40): HTMLImageElement {
-  const img = el('img', { attr: { src: `${import.meta.env.BASE_URL}icons/${name}.webp`, alt: '', width: String(size), height: String(size), draggable: 'false' } });
+  const img = el('img', { attr: { src: `${ROOT}icons/${name}.webp`, alt: '', width: String(size), height: String(size), draggable: 'false' } });
   img.decoding = 'async';
   return img;
 }

@@ -151,8 +151,8 @@ vec3 paint = vColor.rgb;
 float upness = normalize(vUp).y;
 if (kind == 1.0) {
   // Lawns take the colour of the land, keeping their own light or dark mowing.
-  float tone = clamp(dot(paint, vec3(0.3, 0.6, 0.1)) / 0.36, 0.72, 1.3);
-  paint = grassAt(vWorld.xz) * mix(1.0, tone, 0.45);
+  float tone = clamp(dot(paint, vec3(0.3, 0.6, 0.1)) / 0.36, 0.86, 1.28);
+  paint = grassAt(vWorld.xz) * mix(1.0, tone, 0.42);
 } else if (kind == 2.0) {
   paint *= uFoliage;
 } else if (kind == 7.0 || kind == 8.0) {

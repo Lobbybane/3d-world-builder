@@ -5,7 +5,7 @@ Milestones run in order without waiting for approval. Work resumes from the firs
 
 - [x] M1 World
 - [x] M2 Roads
-- [ ] M3 Buildings
+- [x] M3 Buildings
 - [ ] M4 Growth
 - [ ] M5 Services
 - [ ] M6 Traffic

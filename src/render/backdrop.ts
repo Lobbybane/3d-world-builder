@@ -152,6 +152,11 @@ export class Backdrop {
     this.renderer.toneMappingExposure = look.exposure;
   }
 
+  /** Leaves the background empty, for icons. */
+  hide(): void {
+    this.dome.visible = false;
+  }
+
   refreshReflections(): void {
     const eye = this.dome.material.uniforms['uEye'].value as Vector3;
     const keep = eye.clone();

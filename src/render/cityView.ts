@@ -6,6 +6,7 @@ import { PALETTE } from '../config/palette.ts';
 import { TILE, WATER_SURFACE } from '../config/scale.ts';
 import type { World } from '../sim/world.ts';
 import { Backdrop } from './backdrop.ts';
+import { BuildingView } from './buildings.ts';
 import { CameraRig } from './cameraRig.ts';
 import { groundHeight, pickGround } from './ground.ts';
 import { ModelBatch } from './modelBatch.ts';
@@ -31,16 +32,17 @@ export class CityView {
   readonly treeBatch: ModelBatch;
   readonly trees: TreeView;
   readonly roads: TilePieces;
+  readonly buildings: BuildingView;
   readonly preview: PreviewView;
   readonly batches: ModelBatch[] = [];
   private readonly hoverMarks: TileMarks;
   private detailClock = 0;
   readonly stats: FrameStats = { drawCalls: 0, triangles: 0 };
 
-  constructor(canvas: HTMLCanvasElement, library: ModelLibrary, world: World) {
+  constructor(canvas: HTMLCanvasElement, library: ModelLibrary, world: World, options: { alpha?: boolean } = {}) {
     this.library = library;
     this.world = world;
-    this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    this.renderer = new WebGLRenderer({ canvas, antialias: true, alpha: options.alpha ?? false, powerPreference: 'high-performance' });
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
     this.renderer.info.autoReset = false;
@@ -53,6 +55,7 @@ export class CityView {
     this.treeBatch = this.addBatch({ name: 'trees', full: 210, mid: 74, budget: 330_000 });
     this.trees = new TreeView(this.treeBatch, world);
     this.roads = new TilePieces(this.addBatch({ name: 'roads', full: 150, mid: 1e9, budget: 220_000, castShadow: false, warp: true }), roadPieces);
+    this.buildings = new BuildingView(this.addBatch({ name: 'buildings', full: 330, mid: 120, budget: 640_000 }));
     this.preview = new PreviewView(this.scene, this.addBatch({ name: 'preview', full: 120, mid: 60, budget: 120_000, castShadow: false, ghost: true }));
     this.hoverMarks = new TileMarks(this.scene, { lift: 0.4, onTop: true, order: 9 });
     this.resize();
@@ -87,10 +90,12 @@ export class CityView {
       this.trees.update(changes.tiles);
       this.roads.update(this.world, changes.tiles);
     }
+    if (changes.buildings.size > 0) this.buildings.update(this.world, changes.buildings);
     changes.clear();
   }
 
   private rebuild(): void {
+    this.buildings.rebuild(this.world);
     this.trees.setWorld(this.world);
     this.roads.rebuild(this.world);
   }
@@ -148,6 +153,7 @@ export class CityView {
 
   render(dt: number): void {
     sceneUniforms.uTime.value += dt;
+    this.buildings.animate(dt);
     const moved = this.rig.update(dt);
     this.detailClock -= dt;
     if (this.detailClock <= 0 || (moved && this.detailClock < 0.08)) {

@@ -188,7 +188,7 @@ export class World {
     for (const layer of EDIT_LAYERS) for (const v of this[layer]) mix(v);
     mix(this.tick);
     mix(Math.round(this.money));
-    for (const b of this.buildings.values()) {
+    for (const b of [...this.buildings.values()].sort((p, q) => p.y - q.y || p.x - q.x)) {
       for (const v of [b.x, b.y, b.w, b.h, b.turn, b.seed, b.born, Number(b.placed), Number(b.locked)]) mix(v);
       for (let i = 0; i < b.type.length; i++) mix(b.type.charCodeAt(i));
     }

@@ -7,7 +7,7 @@ interface Cell {
 }
 
 export class Edit {
-  private readonly world: World;
+  readonly world: World;
   private readonly cells = new Map<EditLayer, Map<number, Cell>>();
   private readonly added = new Map<number, Building>();
   private readonly removed = new Map<number, Building>();

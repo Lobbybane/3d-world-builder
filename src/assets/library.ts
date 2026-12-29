@@ -2,6 +2,7 @@
 import { Box3, BufferAttribute, BufferGeometry, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { ROOT } from './root.ts';
 import { bakeScene, type BakedMesh } from './bake.ts';
 
 export interface ModelEntry {
@@ -48,7 +49,7 @@ export class ModelLibrary {
   /** Files that failed, so a missing model is reported once and never retried in a loop. */
   readonly failed = new Set<string>();
 
-  constructor(base = `${import.meta.env.BASE_URL}models/`) {
+  constructor(base = `${ROOT}models/`) {
     this.base = base;
   }
 

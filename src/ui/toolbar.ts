@@ -1,7 +1,9 @@
 /** The bottom toolbar: groups of tools, the open group's tools, and the active tool's options. */
 import { button, el, icon, rove } from './dom.ts';
 import type { ToolSet } from './toolSets.ts';
-import { BULLDOZE, type Tool, type ToolController } from './tools.ts';
+import { BULLDOZE, type Tool, type ToolController, type ToolOption } from './tools.ts';
+
+const FEW = 6;
 
 export class Toolbar {
   private readonly controller: ToolController;
@@ -10,11 +12,16 @@ export class Toolbar {
   private readonly tray = el('div', { class: 'tray panel' });
   private readonly options = el('div', { class: 'tool-options panel' });
   private readonly hint = el('p', { class: 'tool-hint' });
+  private readonly cards = new Map<string, HTMLButtonElement>();
   private readonly setButtons = new Map<string, HTMLButtonElement>();
   private readonly bulldoze: HTMLButtonElement;
   private readonly undo: HTMLButtonElement;
   readonly root: HTMLElement;
   private open: ToolSet | null = null;
+  /** Long lists fold away once something is picked, to leave the view clear. */
+  private folded = false;
+  /** Whether prices matter. */
+  showCost: () => boolean = () => false;
   /** Last tool used in each group. */
   private readonly recent = new Map<string, Tool>();
 
@@ -60,9 +67,15 @@ export class Toolbar {
   }
 
   private toggleSet(set: ToolSet, event?: MouseEvent): void {
-    if (this.open === set) return this.close();
+    if (this.open === set) {
+      if (!this.folded) return this.close();
+      this.folded = false;
+      this.controller.pick(null);
+      return this.backToCanvas(event);
+    }
     this.open = set;
-    const tool = this.recent.get(set.id) ?? (set.tools.length <= 4 ? set.tools[0] : null);
+    this.folded = false;
+    const tool = set.tools.length <= FEW ? (this.recent.get(set.id) ?? set.tools[0]) : null;
     this.controller.pick(tool);
     this.backToCanvas(event);
   }
@@ -105,11 +118,16 @@ export class Toolbar {
       }
       return true;
     }
-    return this.controller.tool?.key?.(event.code) ?? false;
+    const action = this.controller.tool?.actions?.find((a) => a.code === event.code);
+    if (!action) return false;
+    action.run();
+    this.controller.refresh();
+    return true;
   }
 
   private choose(set: ToolSet, tool: Tool): void {
     this.recent.set(set.id, tool);
+    this.folded = set.tools.length > FEW;
     this.controller.pick(tool);
   }
 
@@ -118,24 +136,29 @@ export class Toolbar {
     for (const [id, b] of this.setButtons) b.ariaPressed = String(this.open?.id === id);
     this.bulldoze.ariaPressed = String(tool === BULLDOZE);
     const set = this.open;
-    this.tray.hidden = !set || set.tools.length < 2;
+    this.tray.hidden = !set || set.tools.length < 2 || this.folded;
     if (set && !this.tray.hidden) {
       if (this.tray.dataset['set'] !== set.id) {
         this.tray.dataset['set'] = set.id;
         this.tray.setAttribute('aria-label', set.name);
-        this.tray.replaceChildren(
-          ...set.tools.map((t) =>
-            button(
-              { class: 'tool-card', data: { testid: `tool-${t.id}` }, attr: { 'aria-pressed': 'false' }, on: { click: (e) => { this.choose(set, t); this.backToCanvas(e); } } },
-              icon(t.icon, 48),
-              el('span', { text: t.name }),
-            ),
-          ),
-        );
+        this.cards.clear();
+        const parts: HTMLElement[] = [];
+        let section = '';
+        for (const t of set.tools) {
+          if (t.section && t.section !== section) parts.push(el('h2', { text: (section = t.section) }));
+          const card = button(
+            { class: 'tool-card', data: { testid: `tool-${t.id}` }, title: t.about ?? '', attr: { 'aria-pressed': 'false' }, on: { click: (e) => { this.choose(set, t); this.backToCanvas(e); } } },
+            icon(t.icon, 48),
+            el('span', { text: t.name }),
+          );
+          this.cards.set(t.id, card);
+          parts.push(card);
+        }
+        this.tray.classList.toggle('many', set.tools.length > FEW);
+        this.tray.replaceChildren(...parts);
+        this.tray.scrollTop = 0;
       }
-      set.tools.forEach((t, k) => ((this.tray.children[k] as HTMLButtonElement).ariaPressed = String(t === tool)));
-      const picked = this.tray.children[tool ? set.tools.indexOf(tool) : -1];
-      picked?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      for (const [id, card] of this.cards) card.ariaPressed = String(id === tool?.id);
     } else this.tray.dataset['set'] = '';
     this.drawOptions(tool);
     this.hint.textContent = tool?.hint ?? '';
@@ -143,29 +166,49 @@ export class Toolbar {
   }
 
   private drawOptions(tool: Tool | null): void {
-    const options = tool?.options ?? [];
-    this.options.hidden = options.length === 0;
-    this.options.replaceChildren(
-      ...options.map((option) =>
+    const parts: HTMLElement[] = [];
+    if (tool?.about)
+      parts.push(
         el(
           'div',
-          { class: 'option', attr: { role: 'group', 'aria-label': option.label } },
-          el('span', { class: 'option-label', text: option.label }),
-          el(
-            'div',
-            { class: 'choices' },
-            ...option.choices.map((c) =>
-              button(
-                {
-                  class: `choice${c.icon ? ' with-icon' : ''}`,
-                  title: c.name,
-                  data: { testid: `choice-${c.id}` },
-                  attr: { 'aria-pressed': String(option.get() === c.id), 'aria-label': c.name },
-                  on: { click: (e) => { option.set(c.id); this.drawOptions(this.controller.tool); this.controller.refresh(); this.backToCanvas(e); } },
-                },
-                c.icon ? icon(c.icon, 34) : c.swatch ? swatch(c.swatch) : c.name,
-              ),
-            ),
+          { class: 'tool-about' },
+          icon(tool.icon, 48),
+          el('div', {}, el('strong', { text: tool.name }), el('span', { text: tool.about }), this.showCost() && tool.price ? el('span', { class: 'price', text: `$${tool.price.toLocaleString('en')}` }) : null),
+        ),
+      );
+    for (const option of tool?.options ?? []) parts.push(this.optionRow(option));
+    if (tool?.actions)
+      parts.push(
+        el(
+          'div',
+          { class: 'choices' },
+          ...tool.actions.map((a) =>
+            button({ class: 'choice', attr: { 'aria-keyshortcuts': a.key }, on: { click: (e) => { a.run(); this.controller.refresh(); this.backToCanvas(e); } } }, `${a.name} `, el('kbd', { text: a.key })),
+          ),
+        ),
+      );
+    this.options.hidden = parts.length === 0;
+    this.options.replaceChildren(...parts);
+  }
+
+  private optionRow(option: ToolOption): HTMLElement {
+    return el(
+      'div',
+      { class: 'option', attr: { role: 'group', 'aria-label': option.label } },
+      el('span', { class: 'option-label', text: option.label }),
+      el(
+        'div',
+        { class: 'choices' },
+        ...option.choices.map((c) =>
+          button(
+            {
+              class: `choice${c.icon ? ' with-icon' : ''}`,
+              title: c.name,
+              data: { testid: `choice-${c.id}` },
+              attr: { 'aria-pressed': String(option.get() === c.id), 'aria-label': c.name },
+              on: { click: (e) => { option.set(c.id); this.drawOptions(this.controller.tool); this.controller.refresh(); this.backToCanvas(e); } },
+            },
+            c.icon ? icon(c.icon, 34) : c.swatch ? swatch(c.swatch) : c.name,
           ),
         ),
       ),

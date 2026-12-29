@@ -12,8 +12,9 @@ const page = await browser.newPage({ viewport: { width: size[0], height: size[1]
 const seen = new Set<string>();
 page.on('console', (m) => !seen.has(m.text().slice(0, 60)) && seen.add(m.text().slice(0, 60)) && (m.type() === 'error' || m.type() === 'warning') && !/GPU stall|swiftshader/i.test(m.text()) && console.log('console:', m.text().slice(0, 900)));
 page.on('pageerror', (e) => console.log('pageerror:', e.message.slice(0, 900)));
-await page.goto(`http://localhost:${port}/?${query.replace(/^\?/, "")}`);
-await page.waitForFunction(() => 'game' in window, null, { timeout: 60_000 });
+const [path, search = ''] = query.includes('?') ? query.split('?') : ['', query];
+await page.goto(`http://localhost:${port}/${path}?${search}`);
+await page.waitForFunction(() => 'game' in window, null, { timeout: 30_000 });
 if (script) await page.evaluate(script);
 const result = await page.evaluate(async (at) => {
   const { view, library } = (window as unknown as { game: { view: import('../src/render/cityView.ts').CityView; library: import('../src/assets/library.ts').ModelLibrary } }).game;

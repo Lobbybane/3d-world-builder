@@ -3,6 +3,7 @@ import { Color } from 'three';
 import { PALETTE } from '../config/palette.ts';
 import type { CityView } from '../render/cityView.ts';
 import type { ToolPointer } from '../render/input.ts';
+import type { GhostBuilding } from '../render/preview.ts';
 import type { Command } from '../sim/commands/index.ts';
 import type { Game } from '../sim/game.ts';
 import type { Plan } from '../sim/plan.ts';
@@ -36,8 +37,14 @@ export interface Tool {
   color?: string;
   /** Extra settings shown beside the tool. */
   options?: ToolOption[];
-  /** Keys that work while this tool is active; returns true when handled. */
-  key?(code: string): boolean;
+  /** Buttons with keys that work while this tool is active. */
+  actions?: { name: string; key: string; code: string; run(): void }[];
+  /** Heading it is listed under. */
+  section?: string;
+  /** Facts shown beside the tool. */
+  about?: string;
+  price?: number;
+  ghost?(drag: Drag): GhostBuilding;
 }
 
 export interface ToolOption {
@@ -208,7 +215,7 @@ export class ToolController implements ToolPointer {
     if (key !== this.last) {
       this.last = key;
       const plan = this.game().preview(command);
-      this.view.preview.show(world, plan, tool.color ? new Color(tool.color) : undefined);
+      this.view.preview.show(world, plan, tool.color ? new Color(tool.color) : undefined, tool.ghost?.(drag));
       const text = plan.ok ? (this.showCost() && plan.cost > 0 ? `$${plan.cost.toLocaleString('en')}` : '') : (plan.reason ?? '');
       this.label.textContent = text;
       this.label.hidden = text === '';

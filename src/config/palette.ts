@@ -41,6 +41,9 @@ export const PALETTE = {
   lamp: '#ffd9a0',
 } as const;
 
+/** Washes laid over a building's own wall and roof colours, so no two streets match exactly. */
+export const WALL_PAINTS = ['#ffffff', '#ffffff', '#fbeed6', '#f6dcc4', '#e3ecdc', '#dbe6ee', '#f4e0dc', '#efe9e2', '#e9d9c2'] as const;
+
 /** Light and backdrop at one time of day. */
 export interface SkyLook {
   sun: string;
