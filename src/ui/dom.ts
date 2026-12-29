@@ -1,5 +1,5 @@
 /** Tiny helpers for building the interface. */
-import { ROOT } from '../assets/root.ts';
+import { HOST, ROOT } from '../assets/root.ts';
 
 type Child = Node | string | null | undefined | false;
 
@@ -31,7 +31,7 @@ export function button(props: Props, ...children: Child[]): HTMLButtonElement {
 }
 
 export function icon(name: string, size = 40): HTMLImageElement {
-  const img = el('img', { attr: { src: `${ROOT}icons/${name}.webp`, alt: '', width: String(size), height: String(size), draggable: 'false' } });
+  const img = el('img', { attr: { src: HOST?.icon?.(name) ?? `${ROOT}icons/${name}.webp`, alt: '', width: String(size), height: String(size), draggable: 'false' } });
   img.decoding = 'async';
   return img;
 }

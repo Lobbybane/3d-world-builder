@@ -10,6 +10,12 @@ the milestone checklist are in `PLAN.md`.
 - `npm run assets:vendor` copies models from the pinned source commit, `npm run assets:lods` rebuilds the far copies
 - `node scripts/shot.ts out.png "terrain=hills" 32,32,900,40` takes a screenshot (dev server must run)
 
+## The playable link
+- **End every message to the user with the link to play the game: https://claude.ai/artifact/Ya4JRVUFY6UozZzdVgGXmf** (they asked for this; the page is private to them).
+- When the game changes, refresh that same page, so the link stays: `npm run build`, `node scripts/pack-page.ts <empty folder>`,
+  look at it, then publish the changed files with the artifact tools and remove the old files in `assets/`.
+- The page host serves no binary files and no downloads by link; `scripts/page/host.js` handles both.
+
 ## Architecture rules (do not break; `tests/architecture.test.ts` checks them)
 1. `src/sim` is pure logic: no Three.js, no DOM, no clock, no `Math.random`. Fixed timestep, seeded, runs headless.
 2. `src/render` reads sim state and never changes it.
