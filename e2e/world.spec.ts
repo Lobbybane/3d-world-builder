@@ -1,5 +1,7 @@
+import { takeSnapshot } from '../src/save/snapshot.ts';
+import { play } from '../scripts/simulate-20-years.ts';
 import { expect, test } from '@playwright/test';
-import { look, onScreen, open, pose } from './helpers.ts';
+import { look, onScreen, open, pose, watch, type GameWindow } from './helpers.ts';
 
 test.describe('camera', () => {
   // A small window keeps the software renderer quick; the camera does not care.
@@ -85,6 +87,40 @@ test('800 buildings stay under 300 draw calls and 1.5 million triangles', async 
     const stats = await page.evaluate(() => (window as unknown as { game: { view: { stats: { drawCalls: number; triangles: number } } } }).game.view.stats);
     expect(stats.drawCalls).toBeLessThan(300);
     expect(stats.triangles).toBeLessThan(1_500_000);
+  }
+  clean();
+});
+
+test('a grown city stays under the same limits, shadows included', async ({ page }) => {
+  test.setTimeout(180_000);
+  const { world } = play('unlimited', 8, 7);
+  const city = Buffer.from(JSON.stringify(takeSnapshot(world, 'Grown')));
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const clean = watch(page);
+  await page.goto('/');
+  await page.waitForFunction(() => 'game' in window && (document.querySelector('dialog')?.open ?? false));
+  // Frames are drawn by hand and small: the size of the picture changes neither detail nor counts.
+  await page.evaluate(() => (window as unknown as GameWindow).game.view.renderer.setAnimationLoop(null));
+  await page.getByTestId('city-file').setInputFiles({ name: 'grown.city.json', mimeType: 'application/json', buffer: city });
+  await expect(page.getByTestId('menu')).toBeHidden();
+  for (const distance of [110, 380, 520, 900]) {
+    const { calls, triangles } = await page.evaluate(async (d) => {
+      const { view } = (window as unknown as GameWindow).game;
+      view.sync();
+      view.rig.lookAt(32 * 13, 34 * 13, d, 0.6);
+      view.rig.settle();
+      view.renderer.setPixelRatio(0.2);
+      const last = { calls: 0, triangles: 0 };
+      for (let i = 0; i < 25 || (view.library.pending && i < 200); i++) {
+        view.render(0.21);
+        if (i >= 24) Object.assign(last, { calls: view.stats.drawCalls, triangles: view.stats.triangles });
+        await new Promise((r) => setTimeout(r, view.library.pending ? 50 : 0));
+      }
+      return last;
+    }, distance);
+    expect(calls, `${distance} m`).toBeLessThan(300);
+    expect(triangles, `${distance} m`).toBeLessThan(1_500_000);
+    expect(triangles, `${distance} m`).toBeGreaterThan(300_000);
   }
   clean();
 });

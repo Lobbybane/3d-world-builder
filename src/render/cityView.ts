@@ -2,6 +2,7 @@
 import { Color, Frustum, Matrix4, PCFShadowMap, Scene, Sphere, Vector2, Vector3, WebGLRenderer } from 'three';
 import { sceneUniforms } from '../assets/material.ts';
 import type { ModelLibrary } from '../assets/library.ts';
+import { DRAWING } from '../config/drawing.ts';
 import { ZONE_COLORS, PALETTE } from '../config/palette.ts';
 import { TILE, WATER_SURFACE } from '../config/scale.ts';
 import { zoneKind, type Building, type World } from '../sim/world.ts';
@@ -76,6 +77,8 @@ export class CityView {
   private photo = false;
   private readonly hoverMarks: TileMarks;
   private detailClock = 0;
+  /** Above 1 when the last frames were too heavy; see DRAWING. */
+  pressure = 1;
   quality: 'high' | 'low' = 'high';
   readonly stats: FrameStats = { drawCalls: 0, triangles: 0 };
 
@@ -95,7 +98,7 @@ export class CityView {
     this.treeBatch = this.addBatch({ name: 'trees', full: 210, mid: 74, budget: 330_000 });
     this.trees = new TreeView(this.treeBatch, world);
     this.roads = new TilePieces(this.addBatch({ name: 'roads', full: 150, mid: 1e9, budget: 220_000, castShadow: false, warp: true }), roadPieces);
-    this.buildings = new BuildingView(this.addBatch({ name: 'buildings', full: 330, mid: 120, budget: 590_000 }));
+    this.buildings = new BuildingView(this.addBatch({ name: 'buildings', full: 330, mid: 120, budget: 640_000 }));
     this.preview = new PreviewView(this.scene, this.addBatch({ name: 'preview', full: 120, mid: 60, budget: 120_000, castShadow: false, ghost: true }));
     this.cars = new CarView(this.addBatch({ name: 'cars', full: 420, mid: 95, budget: 150_000 }), library, world);
     this.trains = new TrainView(this.addBatch({ name: 'trains', full: 420, mid: 60, budget: 80_000 }), world);
@@ -287,6 +290,9 @@ export class CityView {
   }
 
   updateDetail(): void {
+    const drawn = this.stats.triangles;
+    if (drawn > DRAWING.most) this.pressure = Math.min(DRAWING.furthest, this.pressure * DRAWING.tighten);
+    else if (drawn < DRAWING.calm) this.pressure = Math.max(1, this.pressure / DRAWING.relax);
     const { camera } = this.rig;
     const frustum = new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const sphere = new Sphere();
@@ -296,7 +302,7 @@ export class CityView {
         sphere.center.copy(centre);
         sphere.radius = radius * 1.3;
         return frustum.intersectsSphere(sphere);
-      });
+      }, this.pressure);
   }
 
   render(dt: number): void {
