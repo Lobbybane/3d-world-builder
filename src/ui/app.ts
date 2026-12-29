@@ -46,7 +46,12 @@ function graphicsRow(view: CityView): HTMLElement {
     input.checked = view.quality === value;
     return el('label', {}, input, el('span', { text: name }));
   };
-  return el('fieldset', { class: 'setting' }, el('legend', { text: 'Graphics' }), el('div', { class: 'segments' }, choice('high', 'Full'), choice('low', 'Light, for slow computers')));
+  const row = el('fieldset', { class: 'setting' }, el('legend', { text: 'Graphics' }), el('div', { class: 'segments' }, choice('high', 'Full'), choice('low', 'Light, for slow computers')));
+  if (!view.drawsInBulk) {
+    row.append(el('p', { class: 'note', attr: { id: 'graphics-note' }, data: { testid: 'graphics-note' }, text: 'This browser draws big cities slowly, so Light is the default.' }));
+    row.setAttribute('aria-describedby', 'graphics-note');
+  }
+  return row;
 }
 
 export class App {

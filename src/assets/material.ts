@@ -159,7 +159,12 @@ vec3 spun(vec3 p, bool point) {
   return q + o;
 }
 `;
-const SPIN_NORMAL = '#include <beginnormal_vertex>\nif (surface.w > 15.5) objectNormal = spun(objectNormal, false);';
+const SPIN_NORMAL = /* glsl */ `
+#include <beginnormal_vertex>
+if (surface.w > 15.5) objectNormal = spun(objectNormal, false);
+// The edge of a lawn is lit like the lawn, or a thin dark line would show round every lot.
+if (surface.w > 0.5 && surface.w < 1.5 && position.y < 1.0) objectNormal = vec3(0.0, 1.0, 0.0);
+`;
 const SPIN_VERTEX = '#include <begin_vertex>\nif (surface.w > 15.5) transformed = spun(position, true);';
 
 /** Bends a tile-sized model over uneven ground. The bend travels in the instance colour's red. */
@@ -182,7 +187,7 @@ const WORLD_VERTEX = /* glsl */ `
 #include <worldpos_vertex>
 {
   vec4 at = vec4(transformed, 1.0);
-  vec3 up = vec3(normal);
+  vec3 up = surface.w > 0.5 && surface.w < 1.5 && position.y < 1.0 ? vec3(0.0, 1.0, 0.0) : vec3(normal);
   vLocal = position;
   #ifdef USE_BATCHING
     at = batchingMatrix * at;

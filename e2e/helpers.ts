@@ -24,6 +24,17 @@ export function watch(page: Page): () => void {
   return () => expect(errors).toEqual([]);
 }
 
+/** Makes the browser look like one without bulk drawing, such as Firefox. Call it before opening the page. */
+export async function hideBulkDrawing(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const context = WebGL2RenderingContext.prototype as unknown as { getExtension(name: string): unknown };
+    const real = context.getExtension;
+    context.getExtension = function (name) {
+      return name === 'WEBGL_multi_draw' ? null : real.call(this, name);
+    };
+  });
+}
+
 /** Opens the game and fails the test on any console error. Returns a check to run at the end. */
 export async function open(page: Page, query = ''): Promise<() => void> {
   const clean = watch(page);

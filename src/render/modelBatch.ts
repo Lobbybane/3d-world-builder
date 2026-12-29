@@ -228,11 +228,13 @@ export class ModelBatch {
 
   /**
    * Chooses detail levels. `pixelsAtOne` is how many pixels one metre covers one metre away;
-   * `inView` says whether a sphere is on screen or close to it.
+   * `inView` says whether a sphere is on screen or close to it. `pressure` is above 1 when the whole picture is too
+   * heavy, whatever this batch's own budget says.
    */
-  updateDetail(camera: Vector3, pixelsAtOne: number, inView: (centre: Vector3, radius: number) => boolean): void {
+  updateDetail(camera: Vector3, pixelsAtOne: number, inView: (centre: Vector3, radius: number) => boolean, pressure = 1): void {
     const { full, mid, budget } = this.options;
     const strain = this.strain;
+    const limit = strain * pressure;
     let triangles = 0;
     for (const item of this.items) {
       if (!item || !item.visible) continue;
@@ -242,8 +244,8 @@ export class ModelBatch {
         const pixels = (item.radius * 2 * pixelsAtOne) / Math.max(1, item.centre.distanceTo(camera));
         // A little stickiness stops models flicking between levels at the border.
         const hold = 0.88;
-        if (pixels > full * strain * (item.detail === 0 ? hold : 1)) want = 0;
-        else if (pixels > mid * strain * (item.detail >= 0 && item.detail < 2 ? hold : 1)) want = 1;
+        if (pixels > full * limit * (item.detail === 0 ? hold : 1)) want = 0;
+        else if (pixels > mid * limit * (item.detail >= 0 && item.detail < 2 ? hold : 1)) want = 1;
       }
       if (item.detail !== want && !this.show(item, want) && want === 0) this.show(item, 1);
       if (seen) triangles += this.library.peek(item.model, item.detail as Detail)?.triangles ?? 0;
