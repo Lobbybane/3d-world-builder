@@ -124,6 +124,7 @@ ui.append(
 );
 if (query.has('bare')) ui.hidden = true;
 
+view.clouds.hide();
 const input = new CameraInput(canvas, view, { active: () => false, down() {}, move() {}, up() {}, click() {}, leave() {} });
 window.addEventListener('resize', () => view.resize());
 light();

@@ -1,7 +1,8 @@
 /** The toolbar's groups and the tools in them. */
 import { BRIDGE_STYLES, JUNCTIONS } from '../config/roads.ts';
 import { BUILDINGS, type BuildingGroup, type BuildingType } from '../config/buildings.ts';
-import { ZONE_COLORS } from '../config/palette.ts';
+import { PALETTE, ZONE_COLORS } from '../config/palette.ts';
+import type { Game } from '../sim/game.ts';
 import { turnedSize } from '../sim/commands/building.ts';
 import { elbow, type Tool, type ToolOption } from './tools.ts';
 
@@ -71,6 +72,51 @@ function buildingTool(t: BuildingType, section?: string): Tool {
     ],
   };
 }
+
+let brush = 3;
+const brushSize: ToolOption = {
+  label: 'Brush',
+  choices: [1, 3, 5, 9].map((n) => ({ id: `brush-${n}`, name: ['', 'Tiny', '', 'Small', '', 'Medium', '', '', '', 'Large'][n] })),
+  get: () => `brush-${brush}`,
+  set: (id) => (brush = Number(id.split('-')[1])),
+};
+
+/** A land tool aims for one level through a whole stroke, so dragging makes a shelf and another click goes a step further. */
+function landTool(id: string, name: string, iconName: string, hint: string, way: 'raise' | 'lower' | 'level', aim: (corners: readonly number[]) => number): Tool {
+  let level = 0;
+  const from = (tile: { x: number; y: number }, game: Game): number => aim(game.world.tileCorners(tile.x, tile.y));
+  return {
+    id, name, icon: iconName, hint, brush: true, options: [brushSize],
+    begin: (tile, game) => (level = from(tile, game)),
+    command: ({ to, dragging }, game) => ({ type: 'land', x: to.x, y: to.y, size: brush, way, level: dragging ? level : from(to, game) }),
+  };
+}
+const highest = (c: readonly number[]): number => Math.max(...c);
+const lowest = (c: readonly number[]): number => Math.min(...c);
+
+let species = 0;
+const treeKind: ToolOption = {
+  label: 'Kind',
+  choices: ['Mixed', 'Oak', 'Pine', 'Maple', 'Birch', 'Lime', 'Cherry', 'Poplar', 'Cedar'].map((name, k) => ({ id: `tree-${k}`, name, icon: k ? `trees/${k}` : 'arboretum' })),
+  get: () => `tree-${species}`,
+  set: (id) => (species = Number(id.split('-')[1])),
+};
+
+const LAND: Tool[] = [
+  landTool('raise', 'Raise', 'raiseLand', 'Click to raise the ground a step, or drag to spread the same height', 'raise', (c) => highest(c) + (highest(c) === lowest(c) ? 1 : 0)),
+  landTool('lower', 'Lower', 'lowerLand', 'Click to lower the ground a step, or drag to spread the same height', 'lower', (c) => lowest(c) - (highest(c) === lowest(c) ? 1 : 0)),
+  landTool('level', 'Level', 'trees/level', 'Drag to bring the land to the height where you started', 'level', (c) => Math.round(c.reduce((a, b) => a + b, 0) / 4)),
+  landTool('lake', 'Water', 'trees/lake', 'Drag to dig a lake, a river or a stretch of sea', 'lower', () => -2),
+  landTool('fill', 'Fill in', 'trees/fill', 'Drag over water to turn it into dry land', 'raise', () => 1),
+  {
+    id: 'plant', name: 'Trees', icon: 'arboretum', hint: 'Drag to plant trees', brush: true, options: [brushSize, treeKind],
+    command: ({ to }) => ({ type: 'trees', x: to.x, y: to.y, size: brush, species }),
+  },
+  {
+    id: 'fell', name: 'Clear trees', icon: 'bulldoze', hint: 'Drag to take trees away and nothing else', brush: true, options: [brushSize], color: PALETTE.bad,
+    command: ({ to }) => ({ type: 'trees', x: to.x, y: to.y, size: brush, species: -1 }),
+  },
+];
 
 /** What a building does, in a few words. */
 export function describe(t: BuildingType): string {
@@ -148,5 +194,6 @@ export function toolSets(): ToolSet[] {
     { id: 'leisure', name: 'Leisure', icon: 'footballStadium', key: '7', tools: inGroup('leisure') },
     { id: 'landmarks', name: 'Landmarks', icon: 'townHall', key: '8', tools: inGroup('landmarks') },
     { id: 'transport', name: 'Transport', icon: 'station', key: '9', tools: [{ id: 'rail', name: 'Railway', icon: 'rail', hint: 'Drag to lay track. Put two or more stations on it and trains will call', command: (drag, game) => ({ type: 'rail', path: elbow(game.world.width, drag) }) }, ...inGroup('transport')] },
+    { id: 'land', name: 'Land', icon: 'raiseLand', key: '0', ready: true, tools: LAND },
   ];
 }

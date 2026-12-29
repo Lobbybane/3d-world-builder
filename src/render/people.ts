@@ -6,6 +6,7 @@ import { BatchedMesh, BufferAttribute, BufferGeometry, Matrix4, Vector3, type Ob
 import type { Stroll } from '../assets/details.ts';
 import type { ModelLibrary } from '../assets/library.ts';
 import { createCityMaterial } from '../assets/material.ts';
+import { fetchPacked } from '../assets/packed.ts';
 import { ROOT } from '../assets/root.ts';
 import { Surface } from '../assets/surface.ts';
 import { buildingType } from '../config/buildings.ts';
@@ -115,8 +116,8 @@ export class PeopleView {
   }
 
   async open(): Promise<void> {
-    const data = await fetch(`${ROOT}models/people.bin`).then((r) => r.arrayBuffer());
-    const people = unpack(new DataView(data));
+    const data = await fetchPacked(`${ROOT}models/people.bin`);
+    const people = unpack(data);
     let vertices = 0;
     let indices = 0;
     for (const g of people.flat()) {

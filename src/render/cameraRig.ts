@@ -17,8 +17,7 @@ interface Pose {
 export class CameraRig {
   readonly camera = new PerspectiveCamera(FOV, 1, 5, 8000);
   readonly target = new Vector3();
-  /** Free camera for photo mode: lower and closer than normal play allows. */
-  free = false;
+  private free = false;
   private goal: Pose;
   private now: Pose;
   private width: number;
@@ -69,6 +68,12 @@ export class CameraRig {
   resize(aspect: number): void {
     this.camera.aspect = aspect;
     this.camera.updateProjectionMatrix();
+  }
+
+  /** Free camera for photo mode: lower and closer than normal play allows. */
+  setFree(on: boolean): void {
+    this.free = on;
+    this.limit();
   }
 
   private limit(): void {

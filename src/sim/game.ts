@@ -16,10 +16,13 @@ interface Step {
 export class Game {
   readonly world: World;
   private readonly undoSteps: Step[] = [];
+  /** Counts what the player has done, so that a save knows when it is out of date. */
+  edits = 0;
 
-  constructor(world: World) {
+  /** `asSaved` keeps everything exactly as it is in a loaded city. */
+  constructor(world: World, asSaved = false) {
     this.world = world;
-    settle(world);
+    if (!asSaved) settle(world);
   }
 
   /** What a command would do, for previews. */
@@ -35,6 +38,7 @@ export class Game {
     const joined = stroke !== 0 && last?.stroke === stroke;
     const edit = joined ? last.edit : new Edit(this.world);
     planned.apply(edit);
+    this.edits++;
     if (this.world.settings.money === 'budget' && planned.cost > 0) edit.pay(planned.cost);
     refresh(this.world);
     if (!joined && !edit.empty) {
@@ -56,6 +60,7 @@ export class Game {
   undo(): boolean {
     const step = this.undoSteps.pop();
     step?.edit.revert();
+    if (step) this.edits++;
     if (step) refresh(this.world);
     return step !== undefined;
   }

@@ -31,6 +31,8 @@ export interface Tool {
   hint: string;
   /** The command for what the pointer has covered so far. */
   command(drag: Drag, game: Game): Command | null;
+  /** Called when the button goes down, before the first command of a stroke. */
+  begin?(tile: Tile, game: Game): void;
   /** Repeats while the button is held, like a brush. */
   brush?: boolean;
   /** Preview colour instead of green. */
@@ -135,6 +137,7 @@ export class ToolController implements ToolPointer {
     if (!tile || !this.tool) return;
     this.stroke++;
     this.drag = { from: tile, to: tile, tall: false, dragging: true };
+    this.tool.begin?.(tile, this.game());
     if (this.tool.brush) this.apply();
     else this.show(x, y);
   }

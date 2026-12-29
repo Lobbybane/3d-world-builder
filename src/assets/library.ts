@@ -1,4 +1,5 @@
 /** Loads the vendored models: light far copies up front, detailed ones when something needs them. */
+import { fetchPacked } from './packed.ts';
 import { Box3, BufferAttribute, BufferGeometry, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -75,13 +76,13 @@ export class ModelLibrary {
     const [manifest, table, data, details] = await Promise.all([
       fetch(`${this.base}manifest.json`).then((r) => r.json() as Promise<{ models: Record<string, ModelEntry> }>),
       fetch(`${this.base}far.json`).then((r) => r.json() as Promise<Record<string, [number, number]>>),
-      fetch(`${this.base}far.bin`).then((r) => r.arrayBuffer()),
+      fetchPacked(`${this.base}far.bin`),
       fetch(`${this.base}details.json`).then((r) => r.json() as Promise<Record<string, ModelDetails>>),
     ]);
     this.entries = manifest.models;
     this.details = details;
     this.farTable = table;
-    this.farData = new DataView(data);
+    this.farData = data;
   }
 
   has(id: string): boolean {

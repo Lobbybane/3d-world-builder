@@ -43,8 +43,8 @@ export class Clouds {
     }
   }
 
-  set visible(v: boolean) {
-    for (const m of this.meshes) m.visible = v;
+  hide(): void {
+    for (const m of this.meshes) m.removeFromParent();
   }
 
   update(dt: number, width: number, height: number, cover: number, wind: number, night: number, camera: Vector3): void {

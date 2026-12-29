@@ -10,7 +10,7 @@ Milestones run in order without waiting for approval. Work resumes from the firs
 - [x] M5 Services
 - [x] M6 Traffic
 - [x] M7 Atmosphere
-- [ ] M8 Sandbox
+- [x] M8 Sandbox
 
 ## Context
 You want a cozy, low-poly sandbox city builder in the browser (TypeScript, Vite, Three.js), built in 8 approved milestones. `lobbybane/3d-world-builder` is empty apart from a README.

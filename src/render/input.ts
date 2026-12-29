@@ -82,5 +82,5 @@ export class CameraInput {
 }
 
 export function isTyping(target: EventTarget | null): boolean {
-  return target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
+  return target instanceof HTMLElement && (target.isContentEditable || target.closest('dialog') !== null || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
 }

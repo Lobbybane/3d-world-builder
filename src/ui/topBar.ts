@@ -10,8 +10,8 @@ export interface TopBarActions {
   budget(): void;
   overlays(): void;
   settings(): void;
-  photo?(): void;
-  menu?(): void;
+  photo(): void;
+  menu(): void;
 }
 
 const DEMAND = ['', 'Homes', 'Shops', 'Industry'] as const;
@@ -56,7 +56,7 @@ export class TopBar {
         demand,
         this.cashButton,
         el('div', { class: 'stat date' }, this.day, speeds),
-        el('div', { class: 'top-buttons' }, this.buttons.overlays, this.buttons.settings, actions.photo ? plain('Photo', 'Photo mode (P)', 'open-photo', actions.photo) : null, actions.menu ? plain('Menu', 'Save, load and new city', 'open-menu', actions.menu) : null),
+        el('div', { class: 'top-buttons' }, this.buttons.overlays, this.buttons.settings, plain('Photo', 'Photo mode (P)', 'open-photo', actions.photo), plain('Menu', 'Save, load, new city and help', 'open-menu', actions.menu)),
       ),
     );
     clock.onChange = () => this.drawSpeed();

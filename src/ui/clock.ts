@@ -7,6 +7,8 @@ const MOST_PER_FRAME = 6;
 export class Clock {
   /** 0 is paused. */
   speed = 1;
+  /** Stands still without changing the chosen speed, while a menu is open. */
+  held = false;
   private last = 1;
   private owed = 0;
   /** Smoothed time a tick takes, in milliseconds, for the F3 panel. */
@@ -25,6 +27,7 @@ export class Clock {
   }
 
   advance(game: Game, dt: number): void {
+    if (this.held) return;
     this.owed += dt * this.speed * TICKS_PER_SECOND;
     for (let k = 0; this.owed >= 1 && k < MOST_PER_FRAME; k++) {
       this.owed--;

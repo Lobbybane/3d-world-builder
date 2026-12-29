@@ -6,7 +6,8 @@ import { Game } from './sim/game.ts';
 import { seedFromText } from './sim/rng.ts';
 import { createWorld } from './sim/terrain.ts';
 import { TERRAIN_TYPES, type TerrainType } from './sim/world.ts';
-import { App } from './ui/app.ts';
+import { cityName } from './ui/names.ts';
+import { App, savedGraphics } from './ui/app.ts';
 
 const query = new URLSearchParams(location.search);
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
@@ -32,13 +33,19 @@ if (scene === 'stress') flatten(world, 3, 3, 57, 57);
 if (scene === 'beauty') flatten(world, 20, 30, 22, 22);
 const view = new CityView(canvas, library, world);
 void view.people.open();
-if (query.get('quality') === 'low') view.setQuality('low');
+if ((query.get('quality') ?? savedGraphics()) === 'low') view.setQuality('low');
 let shown = 0;
 if (scene === 'stress') shown = buildShowcase(view, 3, 3, 8);
 if (scene === 'beauty') shown = buildShowcase(view, 20, 30, 3);
 
-const app = new App(ui, canvas, view, new Game(world));
+const app = new App(ui, canvas, view, new Game(world), cityName(world.seed));
 if (shown) app.clock.set(0);
+// A plain visit starts at the menu, with the last city on the table. Links with options go straight in.
+if (!location.search) {
+  app.cities.autosave = true;
+  await app.cities.openFrom('auto').catch(() => {});
+  app.menu.show(true);
+}
 
 let before = performance.now();
 view.renderer.setAnimationLoop((now: number) => {

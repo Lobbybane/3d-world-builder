@@ -3,6 +3,7 @@
  * `public/models/far.bin` + `far.json`. Run after `assets:vendor`.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
 import { join, resolve } from 'node:path';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -173,7 +174,7 @@ for (const [id, entry] of Object.entries(manifest.models)) {
   total += simple.length / 3;
   if (only) console.log(id, 'from', mesh.index.length / 3, 'to', simple.length / 3);
 }
-writeFileSync(join(ROOT, 'far.bin'), Buffer.concat(chunks));
+writeFileSync(join(ROOT, 'far.bin'), gzipSync(Buffer.concat(chunks), { level: 9 }));
 writeFileSync(join(ROOT, 'far.json'), JSON.stringify(table));
 const surfaces = Object.keys(Surface).length;
 console.log(`${Object.keys(table).length} far copies, ${total} triangles, ${(offset / 1e6).toFixed(1)} MB, ${surfaces} surface classes`);

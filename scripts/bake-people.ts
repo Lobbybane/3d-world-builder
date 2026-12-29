@@ -3,6 +3,7 @@
  * a walk and packs light copies into `public/models/people.bin`. Needs a checkout of the source:
  *   node scripts/bake-people.ts <path to adrianeyre/city-builder> [people] [triangles]
  */
+import { gzipSync } from 'node:zlib';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { Color, SkinnedMesh, Vector3, type BufferGeometry, type Group, type Mesh } from 'three';
@@ -206,6 +207,6 @@ const start = Buffer.alloc(4);
 start.writeUInt16LE(PEOPLE, 0);
 start.writeUInt16LE(FRAMES + 1, 2);
 const out = Buffer.concat([start, ...parts]);
-writeFileSync(join(here, 'public/models/people.bin'), out);
+writeFileSync(join(here, 'public/models/people.bin'), gzipSync(out, { level: 9 }));
 console.log(`${PEOPLE} people, ${Math.round(triangles / PEOPLE)} triangles each, ${(out.length / 1e3).toFixed(0)} kB`);
 await server.close();

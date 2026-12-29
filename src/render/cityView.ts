@@ -58,7 +58,7 @@ export class CityView {
   readonly puffs: Puffs;
   readonly lightMap = new LightMap();
   private readonly headlights: Headlights;
-  private readonly clouds: Clouds;
+  readonly clouds: Clouds;
   private readonly precipitation: Precipitation;
   private readonly lightColor = new Color();
   private readonly ballast: Ballast;
@@ -73,6 +73,7 @@ export class CityView {
   private planning = false;
   private zonesDirty = true;
   readonly batches: ModelBatch[] = [];
+  private photo = false;
   private readonly hoverMarks: TileMarks;
   private detailClock = 0;
   quality: 'high' | 'low' = 'high';
@@ -94,7 +95,7 @@ export class CityView {
     this.treeBatch = this.addBatch({ name: 'trees', full: 210, mid: 74, budget: 330_000 });
     this.trees = new TreeView(this.treeBatch, world);
     this.roads = new TilePieces(this.addBatch({ name: 'roads', full: 150, mid: 1e9, budget: 220_000, castShadow: false, warp: true }), roadPieces);
-    this.buildings = new BuildingView(this.addBatch({ name: 'buildings', full: 330, mid: 120, budget: 640_000 }));
+    this.buildings = new BuildingView(this.addBatch({ name: 'buildings', full: 330, mid: 120, budget: 590_000 }));
     this.preview = new PreviewView(this.scene, this.addBatch({ name: 'preview', full: 120, mid: 60, budget: 120_000, castShadow: false, ghost: true }));
     this.cars = new CarView(this.addBatch({ name: 'cars', full: 420, mid: 95, budget: 150_000 }), library, world);
     this.trains = new TrainView(this.addBatch({ name: 'trains', full: 420, mid: 60, budget: 80_000 }), world);
@@ -235,11 +236,50 @@ export class CityView {
     this.zonesDirty = true;
   }
 
+  /** Photo mode: only the city itself, with no signs or marks, and a freer camera. */
+  setPhoto(on: boolean): void {
+    this.photo = on;
+    this.zonesDirty = true;
+    this.badges.visible = !on;
+    this.rig.setFree(on);
+    if (!on) return;
+    this.overlay.show(this.world, null);
+    this.setHover(null);
+    this.select(null);
+  }
+
+  /** A sharp picture of what is on screen now. */
+  picture(): Promise<Blob | null> {
+    const { innerWidth: w, innerHeight: h, devicePixelRatio } = window;
+    this.renderer.setPixelRatio(Math.max(1, Math.min(4096 / w, Math.max(2, devicePixelRatio))));
+    this.renderer.setSize(w, h, false);
+    this.updateDetail();
+    this.renderer.render(this.scene, this.rig.camera);
+    const taken = new Promise<Blob | null>((done) => this.renderer.domElement.toBlob(done, 'image/png'));
+    this.resize();
+    this.renderer.render(this.scene, this.rig.camera);
+    return taken;
+  }
+
+  /** A small picture for the list of saved cities, as a data address. */
+  thumbnail(width = 256, height = 160): string {
+    const from = this.renderer.domElement;
+    this.renderer.render(this.scene, this.rig.camera);
+    const small = document.createElement('canvas');
+    small.width = width;
+    small.height = height;
+    const c = small.getContext('2d')!;
+    c.imageSmoothingQuality = 'high';
+    const scale = Math.min(from.width / width, from.height / height);
+    c.drawImage(from, (from.width - width * scale) / 2, (from.height - height * scale) / 2, width * scale, height * scale, 0, 0, width, height);
+    return small.toDataURL('image/webp', 0.8);
+  }
+
   private drawZones(): void {
     const { world } = this;
     const marks: Mark[] = [];
     for (let i = 0; i < world.size; i++) {
-      if (!world.zone[i] || (world.buildingAt[i] && !this.planning)) continue;
+      if (this.photo || !world.zone[i] || (world.buildingAt[i] && !this.planning)) continue;
       marks.push({ x: i % world.width, y: Math.floor(i / world.width), color: ZONES[zoneKind(world.zone[i])], fill: this.planning ? 0.5 : 0.26, border: this.planning ? 0.95 : 0.5 });
     }
     this.zoneMarks.set(world, marks);

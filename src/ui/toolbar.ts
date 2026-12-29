@@ -195,6 +195,8 @@ export class Toolbar {
         ),
       );
     this.options.hidden = parts.length === 0;
+    // Several rows of choices can fold; the tools beside them keep their room.
+    this.options.classList.toggle('fold', (tool?.options?.length ?? 0) > 1);
     this.options.replaceChildren(...parts);
   }
 

@@ -15,7 +15,8 @@ the milestone checklist are in `PLAN.md`.
 2. `src/render` reads sim state and never changes it.
 3. `src/assets` holds the model library, materials and sound synthesis.
 4. `src/ui` changes the city only by sending commands. Every player action is a command.
-5. `src/config` holds every balance number, and `src/config/palette.ts` every colour.
+5. `src/save` turns a city into versioned JSON. When the format changes, raise `SAVE_VERSION` and add a step to `UPGRADES`.
+6. `src/config` holds every balance number, and `src/config/palette.ts` every colour.
 
 Never hardcode the map size: read it from the world.
 
@@ -23,6 +24,7 @@ Never hardcode the map size: read it from the world.
 - Models come from adrianeyre/city-builder at the commit pinned in `scripts/vendor-assets.ts` (art CC0, code MIT). Keep `CREDITS.md` and the licence files.
 - No links to other sites at runtime, no placeholders.
 - 1 tile = 13 m. Model origin is the tile's north-west corner, x east, z south.
+- `far.bin` and `people.bin` are gzipped; `fetchPacked` unpacks them.
 - Neighbour masks: north 1, east 2, south 4, west 8.
 
 ## Working
