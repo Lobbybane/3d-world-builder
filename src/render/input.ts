@@ -62,7 +62,7 @@ export class CameraInput {
       { passive: false },
     );
     window.addEventListener('keydown', (e) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target) || e.defaultPrevented) return;
       if (MOVE_KEYS.has(e.code)) this.held.add(e.code);
     });
     window.addEventListener('keyup', (e) => this.held.delete(e.code));

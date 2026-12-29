@@ -153,6 +153,11 @@ diffuseColor.a = vSide > 0.5 ? 0.9 : clamp(mix(0.55, 0.94, smoothstep(0.0, 3.4, 
 /** Rain on the water; set by the weather. */
 export const waterUniforms = { uRain: { value: 0 } };
 
+/** Road and rail pieces cover their whole tile, so the ground below them is left out. */
+function isBare(world: World, i: number): boolean {
+  return (world.road[i] > 0 || world.rail[i] > 0) && !world.bridge[i];
+}
+
 export class TerrainView {
   readonly group = new Group();
   private world: World;
@@ -163,13 +168,21 @@ export class TerrainView {
   private edge: Mesh | null = null;
   private waterMesh: Mesh | null = null;
   private heights: DataTexture;
+  /** Tiles whose ground is hidden under a road or rail piece, and so not drawn. */
+  private readonly bare: Uint8Array;
 
   constructor(world: World) {
     this.world = world;
     this.group.name = 'terrain';
+    this.bare = new Uint8Array(world.size);
     this.heights = this.makeHeights();
     this.waterMaterial = this.makeWaterMaterial();
     this.rebuildAll();
+  }
+
+  /** Of some changed tiles, the ones whose ground must be redrawn because a road came or went. */
+  uncovered(tiles: Iterable<number>): number[] {
+    return [...tiles].filter((i) => Number(isBare(this.world, i)) !== this.bare[i]);
   }
 
   /** Redraws the chunks holding the given tiles. */
@@ -251,6 +264,9 @@ export class TerrainView {
     const index: number[] = [];
     for (let y = y0; y < y1; y++)
       for (let x = x0; x < x1; x++) {
+        const tile = w.index(x, y);
+        this.bare[tile] = Number(isBare(w, tile));
+        if (this.bare[tile]) continue;
         const nw = (y - y0) * columns + (x - x0);
         const ne = nw + 1;
         const sw = nw + columns;

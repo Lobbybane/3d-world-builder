@@ -27,3 +27,35 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #cfe0e3; }
   background: #cfe0e3; font-size: 18px; transition: opacity 0.6s;
 }
 .loading.done { opacity: 0; pointer-events: none; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+button { font: inherit; color: inherit; border: 1px solid transparent; background: none; border-radius: 10px; cursor: pointer; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+button[aria-pressed='true'] { background: var(--accent-soft); border-color: var(--accent); }
+button[aria-disabled='true'] { opacity: 0.4; cursor: default; }
+@media (hover: hover) { button:not([aria-disabled='true']):not([aria-pressed='true']):hover { background: rgb(60 90 80 / 0.08); } }
+.tool-dock {
+  position: absolute; left: 50%; bottom: 14px; translate: -50% 0; max-width: calc(100vw - 28px);
+  display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none;
+}
+.tool-dock > *, .tray-row > * { pointer-events: auto; }
+.tray-row { display: flex; align-items: flex-end; justify-content: center; gap: 8px; max-width: 100%; pointer-events: none; }
+.toolbar { display: flex; gap: 2px; padding: 6px; max-width: 100%; }
+.tool-button, .tool-card { position: relative; display: grid; justify-items: center; gap: 1px; font-size: 12px; min-width: 66px; padding: 4px 6px 6px; }
+.tool-button kbd { position: absolute; top: 3px; right: 5px; font: 600 10px/1 ui-monospace, monospace; color: var(--ink-soft); }
+.tool-button .glyph { height: 44px; font-size: 30px; line-height: 44px; }
+.rule { width: 1px; margin: 6px 4px; border-left: 1px solid var(--line); }
+.tray { display: flex; gap: 2px; padding: 6px; overflow-x: auto; min-width: 0; scrollbar-width: thin; }
+.tool-card { flex: none; width: 92px; font-size: 12px; line-height: 1.15; text-align: center; align-content: start; }
+.tool-hint { margin: 0; padding: 4px 12px; font-size: 13px; background: rgb(38 52 58 / 0.78); color: #fbf8ef; border-radius: 99px; pointer-events: none; }
+.tool-options { padding: 8px 10px; display: flex; gap: 14px; }
+.option-label { display: block; font-size: 12px; color: var(--ink-soft); margin-bottom: 4px; }
+.choices { display: flex; gap: 2px; flex-wrap: wrap; }
+.choice { min-width: 30px; min-height: 30px; padding: 4px 8px; }
+.choice.with-icon { padding: 2px 4px; }
+.choice img, .tool-button img, .tool-card img { display: block; }
+.swatch { display: block; width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--line); }
+.cursor-note {
+  position: absolute; left: 0; top: 0; max-width: 240px; padding: 5px 10px; pointer-events: none; border-radius: 9px; z-index: 5;
+  background: rgb(38 52 58 / 0.88); color: #fbf8ef; font-weight: 600; font-variant-numeric: tabular-nums;
+}
+.cursor-note.bad { background: var(--bad); }

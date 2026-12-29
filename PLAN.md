@@ -4,7 +4,7 @@
 Milestones run in order without waiting for approval. Work resumes from the first unticked box.
 
 - [x] M1 World
-- [ ] M2 Roads
+- [x] M2 Roads
 - [ ] M3 Buildings
 - [ ] M4 Growth
 - [ ] M5 Services

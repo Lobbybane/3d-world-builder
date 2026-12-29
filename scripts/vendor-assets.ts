@@ -5,7 +5,7 @@
  *   node scripts/vendor-assets.ts <path to a clone of the pinned commit>
  */
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
 const PINNED_COMMIT = '3141c8f107e1e74415e1121d2188da8c1fb69aeb';
@@ -76,5 +76,11 @@ for (const [id, entry] of Object.entries(manifest.models)) {
   };
 }
 writeFileSync(join(OUT, 'manifest.json'), JSON.stringify({ source: PINNED_COMMIT, models }));
+// Toolbar icons: the double-size copies only, which stay sharp on every screen.
+const ICONS = resolve(OUT, '../icons');
+rmSync(ICONS, { recursive: true, force: true });
+mkdirSync(ICONS, { recursive: true });
+for (const file of readdirSync(join(source, 'assets/icons')))
+  if (file.endsWith('@2x.webp')) cpSync(join(source, 'assets/icons', file), join(ICONS, file.replace('@2x', '')));
 cpSync(join(source, 'LICENSE'), join(OUT, 'LICENSE-city-builder-code.txt'));
 console.log(`${Object.keys(models).length} models, ${copied} files copied, ${(bytes / 1e6).toFixed(1)} MB`);

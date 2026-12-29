@@ -9,6 +9,8 @@ import { Backdrop } from './backdrop.ts';
 import { CameraRig } from './cameraRig.ts';
 import { groundHeight, pickGround } from './ground.ts';
 import { ModelBatch } from './modelBatch.ts';
+import { PreviewView } from './preview.ts';
+import { TilePieces, roadPieces } from './roads.ts';
 import { SLAB_BASE, TerrainView } from './terrain.ts';
 import { TileMarks } from './tileMarks.ts';
 import { TreeView } from './trees.ts';
@@ -28,6 +30,8 @@ export class CityView {
   terrain: TerrainView;
   readonly treeBatch: ModelBatch;
   readonly trees: TreeView;
+  readonly roads: TilePieces;
+  readonly preview: PreviewView;
   readonly batches: ModelBatch[] = [];
   private readonly hoverMarks: TileMarks;
   private detailClock = 0;
@@ -48,6 +52,8 @@ export class CityView {
     this.scene.add(this.terrain.group);
     this.treeBatch = this.addBatch({ name: 'trees', full: 210, mid: 74, budget: 330_000 });
     this.trees = new TreeView(this.treeBatch, world);
+    this.roads = new TilePieces(this.addBatch({ name: 'roads', full: 150, mid: 1e9, budget: 220_000, castShadow: false, warp: true }), roadPieces);
+    this.preview = new PreviewView(this.scene, this.addBatch({ name: 'preview', full: 120, mid: 60, budget: 120_000, castShadow: false, ghost: true }));
     this.hoverMarks = new TileMarks(this.scene, { lift: 0.4, onTop: true, order: 9 });
     this.resize();
   }
@@ -69,15 +75,24 @@ export class CityView {
   sync(): void {
     const { changes } = this.world;
     if (changes.all) {
+      this.rebuild();
       changes.clear();
       return;
     }
-    if (changes.terrain.size > 0) {
-      this.terrain.update(changes.terrain);
-      for (const i of changes.terrain) changes.tiles.add(i);
+    if (changes.terrain.size + changes.tiles.size + changes.buildings.size === 0) return;
+    for (const i of changes.terrain) changes.tiles.add(i);
+    const ground = [...changes.terrain, ...this.terrain.uncovered(changes.tiles)];
+    if (ground.length) this.terrain.update(ground);
+    if (changes.tiles.size > 0) {
+      this.trees.update(changes.tiles);
+      this.roads.update(this.world, changes.tiles);
     }
-    if (changes.tiles.size > 0) this.trees.update(changes.tiles);
-    if (changes.terrain.size + changes.tiles.size > 0) changes.clear();
+    changes.clear();
+  }
+
+  private rebuild(): void {
+    this.trees.setWorld(this.world);
+    this.roads.rebuild(this.world);
   }
 
   setWorld(world: World): void {
@@ -85,7 +100,7 @@ export class CityView {
     this.terrain.dispose();
     this.terrain = new TerrainView(world);
     this.scene.add(this.terrain.group);
-    this.trees.setWorld(world);
+    this.rebuild();
     this.backdrop.frame(world.width, world.height, SLAB_BASE);
     this.rig.resetTo(world.width, world.height, (x, z) => groundHeight(this.world, x, z));
     world.changes.clear();

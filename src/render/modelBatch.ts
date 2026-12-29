@@ -5,6 +5,7 @@
  */
 import { BatchedMesh, BufferGeometry, Color, Matrix4, Sphere, Vector3, Vector4, type Object3D } from 'three';
 import { createCityMaterial } from '../assets/material.ts';
+import { refined } from '../assets/refine.ts';
 import type { Detail, ModelLibrary } from '../assets/library.ts';
 
 interface Item {
@@ -28,6 +29,9 @@ export interface BatchOptions {
   /** Most triangles to aim for in view. */
   budget: number;
   castShadow?: boolean;
+  /** See CityMaterialOptions. */
+  warp?: boolean;
+  ghost?: boolean;
 }
 
 const START_VERTICES = 60_000;
@@ -44,14 +48,15 @@ class Pool {
   private count = 0;
   private wanted = true;
 
-  constructor(name: string, clear: boolean, castShadow: boolean) {
-    this.mesh = new BatchedMesh(this.capacity, this.vertices, this.indices, createCityMaterial(clear));
+  constructor(name: string, clear: boolean, castShadow: boolean, look: Pick<BatchOptions, 'warp' | 'ghost'>) {
+    this.mesh = new BatchedMesh(this.capacity, this.vertices, this.indices, createCityMaterial({ clear, ...look }));
     this.mesh.name = name;
     this.mesh.castShadow = castShadow && !clear;
-    this.mesh.receiveShadow = true;
+    this.mesh.receiveShadow = !look.ghost;
     this.mesh.sortObjects = clear;
     this.mesh.frustumCulled = false;
     if (clear) this.mesh.renderOrder = 3;
+    if (look.ghost) this.mesh.renderOrder = 7;
     this.mesh.visible = false;
   }
 
@@ -114,8 +119,8 @@ export class ModelBatch {
   constructor(parent: Object3D, library: ModelLibrary, options: BatchOptions) {
     this.library = library;
     this.options = options;
-    this.solid = new Pool(options.name, false, options.castShadow ?? true);
-    this.clear = new Pool(`${options.name}-clear`, true, false);
+    this.solid = new Pool(options.name, false, options.castShadow ?? true, options);
+    this.clear = new Pool(`${options.name}-clear`, true, false, options);
     parent.add(this.solid.mesh, this.clear.mesh);
   }
 
@@ -188,8 +193,10 @@ export class ModelBatch {
   }
 
   private show(item: Item, detail: Detail): boolean {
-    const model = this.library.peek(item.model, detail);
-    if (!model) return false;
+    const found = this.library.peek(item.model, detail);
+    if (!found) return false;
+    const bent = (this.options.warp || this.options.ghost) && item.tint.x !== 0;
+    const model = bent && found.solid ? { ...found, solid: refined(found.solid) } : found;
     if (model.solid) {
       if (item.solid < 0) {
         item.solid = this.solid.add(model.solid, item.matrix, item.tint);

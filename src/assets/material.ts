@@ -96,6 +96,22 @@ vSeed = 0.0;
 #endif
 `;
 
+/** Bends a tile-sized model over uneven ground. The bend travels in the instance colour's red. */
+const WARP_VERTEX = /* glsl */ `
+#include <begin_vertex>
+transformed.y += vTint.r * position.x * position.z;
+`;
+const WARP_NORMAL = /* glsl */ `
+#include <defaultnormal_vertex>
+#ifdef USE_BATCHING
+{
+  // Three.js cannot light sheared instances, and roads on hills are sheared.
+  vec2 slope = vec2(batchingMatrix[0].y + vTint.r * position.z, batchingMatrix[2].y + vTint.r * position.x) * 2.2;
+  transformedNormal = normalMatrix * normalize(objectNormal - vec3(slope.x, 0.0, slope.y) * objectNormal.y);
+}
+#endif
+`;
+
 const WORLD_VERTEX = /* glsl */ `
 #include <worldpos_vertex>
 {
@@ -157,6 +173,12 @@ diffuseColor.rgb *= paint;
 diffuseColor.a *= vColor.a;
 `;
 
+/** Previews: the model as a tinted glassy copy, green where it fits and red where it does not. */
+const GHOST_FRAGMENT = /* glsl */ `
+diffuseColor.rgb = mix(diffuseColor.rgb, vGhost, 0.5);
+diffuseColor.a = 0.78;
+`;
+
 const EMISSIVE_FRAGMENT = /* glsl */ `
 #include <emissivemap_fragment>
 {
@@ -180,15 +202,26 @@ if (kind == 3.0) roughnessFactor = min(roughnessFactor, 0.22);
 roughnessFactor = mix(roughnessFactor, kind == 6.0 ? 0.16 : 0.4, uWet * smoothstep(0.3, 0.8, upness) * 0.85);
 `;
 
-function patch(shader: WebGLProgramParametersWithUniforms): void {
-  Object.assign(shader.uniforms, sceneUniforms);
+export interface CityMaterialOptions {
+  /** For glass and other see-through parts. */
+  clear?: boolean;
+  /** For tile-sized pieces that follow the ground. The instance colour then holds the bend, not paint. */
+  warp?: boolean;
+  /** For placement previews. Implies warp; the instance colour's alpha says whether it fits. */
+  ghost?: boolean;
+}
+
+function patch(shader: WebGLProgramParametersWithUniforms, { warp, ghost }: CityMaterialOptions): void {
+  Object.assign(shader.uniforms, sceneUniforms, { uGood: { value: new Color(PALETTE.good) }, uBad: { value: new Color(PALETTE.bad) } });
+  const bent = warp || ghost;
   shader.vertexShader = shader.vertexShader
-    .replace('#include <common>', `#include <common>\n${VERTEX_HEAD}`)
+    .replace('#include <common>', `#include <common>\n${VERTEX_HEAD}${ghost ? 'varying vec3 vGhost;\nuniform vec3 uGood;\nuniform vec3 uBad;' : ''}`)
     .replace('#include <color_vertex>', COLOR_VERTEX)
-    .replace('#include <worldpos_vertex>', WORLD_VERTEX);
+    .replace('#include <worldpos_vertex>', WORLD_VERTEX + (ghost ? 'vGhost = vTint.a > 0.5 ? uGood : uBad;\n' : '') + (bent ? 'vTint = vec4(1.0);\n' : ''));
+  if (bent) shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', WARP_VERTEX).replace('#include <defaultnormal_vertex>', WARP_NORMAL);
   shader.fragmentShader = shader.fragmentShader
-    .replace('#include <common>', `#include <common>\n${FRAGMENT_HEAD}`)
-    .replace('#include <color_fragment>', COLOR_FRAGMENT)
+    .replace('#include <common>', `#include <common>\n${FRAGMENT_HEAD}${ghost ? 'varying vec3 vGhost;' : ''}`)
+    .replace('#include <color_fragment>', COLOR_FRAGMENT + (ghost ? GHOST_FRAGMENT : ''))
     .replace('#include <roughnessmap_fragment>', ROUGHNESS_FRAGMENT)
     .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vSurface.y * 0.7;')
     .replace('#include <emissivemap_fragment>', EMISSIVE_FRAGMENT);
@@ -203,14 +236,15 @@ export function shadeByClouds(fragment: string): string {
   );
 }
 
-export function createCityMaterial(clear = false): MeshStandardMaterial {
+export function createCityMaterial(options: CityMaterialOptions = {}): MeshStandardMaterial {
+  const { clear = false, warp = false, ghost = false } = options;
   const material = new MeshStandardMaterial({
     vertexColors: true,
     side: clear ? DoubleSide : FrontSide,
-    transparent: clear,
+    transparent: clear || ghost,
     depthWrite: !clear,
   });
-  material.onBeforeCompile = patch;
-  material.customProgramCacheKey = () => (clear ? 'city-clear' : 'city');
+  material.onBeforeCompile = (shader) => patch(shader, options);
+  material.customProgramCacheKey = () => `city${clear ? '-clear' : ''}${warp ? '-warp' : ''}${ghost ? '-ghost' : ''}`;
   return material;
 }
