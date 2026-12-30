@@ -1,4 +1,5 @@
 /** Saving and opening cities: the autosave, the slots and city files. */
+import { HOST } from '../assets/root.ts';
 import { SaveError, openSnapshot, takeSnapshot, type Snapshot } from '../save/snapshot.ts';
 import { store, type Card, type SlotKey } from '../save/store.ts';
 import type { Game } from '../sim/game.ts';
@@ -104,11 +105,12 @@ export class Cities {
     return store.remove(key);
   }
 
-  /** Downloads the city as a file. */
-  download(): void {
+  /** Downloads the city as a file. Resolves to whether that worked. */
+  async download(): Promise<boolean> {
     const file = new Blob([JSON.stringify(this.snapshot())], { type: 'application/json' });
-    giveFile(file, `${this.name.replace(/[^\p{L}\p{N} _-]+/gu, '').trim() || 'city'}.city.json`);
-    this.markKept();
+    const given = await giveFile(file, `${this.name.replace(/[^\p{L}\p{N} _-]+/gu, '').trim() || 'city'}.city.json`);
+    if (given) this.markKept();
+    return given;
   }
 
   async openFile(file: File): Promise<void> {
@@ -145,10 +147,12 @@ export class Cities {
   }
 }
 
-export function giveFile(file: Blob, name: string): void {
+export async function giveFile(file: Blob, name: string): Promise<boolean> {
+  if (HOST?.give) return HOST.give(file, name);
   const link = document.createElement('a');
   link.href = URL.createObjectURL(file);
   link.download = name;
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+  return true;
 }

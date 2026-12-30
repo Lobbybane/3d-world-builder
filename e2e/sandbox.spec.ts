@@ -108,6 +108,7 @@ test('a city is founded, saved, left, and found again', async ({ page }) => {
   await page.getByTestId('menu-back').click();
   const [file] = await Promise.all([page.waitForEvent('download'), page.getByTestId('menu-export').click()]);
   expect(file.suggestedFilename()).toBe('Port Amber.city.json');
+  await expect(page.getByText('Downloaded', { exact: true })).toBeVisible();
   const path = await file.path();
   await page.getByTestId('menu-new').click();
   await page.getByTestId('start-city').click();
@@ -143,5 +144,29 @@ test('a city is founded, saved, left, and found again', async ({ page }) => {
   await expect(page.getByTestId('slot-2')).toContainText('Empty');
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('menu')).toBeHidden();
+  clean();
+});
+
+test('on a page that carries the game, files are saved the way that page allows', async ({ page }) => {
+  const clean = watch(page);
+  await page.addInitScript(() => {
+    localStorage.setItem('city-graphics', 'low');
+    const answers = [false, true];
+    const asked: string[] = [];
+    Object.assign(window, { asked, cityHost: { give: async (file: Blob, name: string) => { asked.push(`${name} ${file.type}`); return answers.shift(); } } });
+  });
+  // Such a page may add options of its own to the address. The game still starts at its menu.
+  await page.goto('/?terrain=flat&seed=7');
+  await ready(page);
+  await page.getByTestId('menu-new').click();
+  await page.getByTestId('city-name').fill('Port Amber');
+  await page.getByTestId('start-city').click();
+  await expect(page.getByTestId('menu')).toBeHidden();
+  await page.getByTestId('open-menu').click();
+  await page.getByTestId('menu-export').click();
+  await expect(page.getByText('The file was not saved')).toBeVisible();
+  await page.getByTestId('menu-export').click();
+  await expect(page.getByText('Downloaded', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { asked: string[] }).asked)).toEqual(Array(2).fill('Port Amber.city.json application/json'));
   clean();
 });

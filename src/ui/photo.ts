@@ -80,7 +80,7 @@ export class PhotoMode {
     this.saving = true;
     this.host.onShutter();
     const picture = await this.view.picture();
-    if (picture) giveFile(picture, `${this.host.name()} ${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.png`);
+    if (picture) await giveFile(picture, `${this.host.name()} ${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.png`);
     this.flash.classList.remove('go');
     void this.flash.offsetWidth;
     this.flash.classList.add('go');

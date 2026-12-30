@@ -1,4 +1,5 @@
 import { ModelLibrary } from './assets/library.ts';
+import { HOST } from './assets/root.ts';
 import { DEFAULT_MAP_SIZE } from './config/terrain.ts';
 import { CityView } from './render/cityView.ts';
 import { buildShowcase, flatten } from './render/showcase.ts';
@@ -43,7 +44,7 @@ if (scene === 'beauty') shown = buildShowcase(view, 20, 30, 3);
 const app = new App(ui, canvas, view, new Game(world), cityName(world.seed));
 if (shown) app.clock.set(0);
 // A plain visit starts at the menu, with the last city on the table. Links with options go straight in.
-if (!location.search) {
+if (HOST || !location.search) {
   app.cities.autosave = true;
   await app.cities.openFrom('auto').catch(() => {});
   app.menu.show(true);

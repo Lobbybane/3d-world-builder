@@ -91,7 +91,7 @@ export class Menu {
       this.item('new', 'New city', 'Choose the land and the rules', () => this.newCity(), !carryOn),
       this.item('saves', 'Saved cities', this.starting ? 'Open one of your three slots' : 'Save to a slot or open another city', () => void this.saves()),
       this.item('import', 'Open a city file', 'From a file you downloaded before', () => this.file.click()),
-      this.starting && !this.cities.resumed ? null : this.item('export', 'Download this city', 'A file to keep, or to give to a friend', () => { this.cities.download(); this.note.textContent = 'Downloaded'; }),
+      this.starting && !this.cities.resumed ? null : this.item('export', 'Download this city', 'A file to keep, or to give to a friend', () => void this.cities.download().then((given) => { this.note.textContent = given ? 'Downloaded' : 'The file was not saved'; })),
       this.item('help', 'How to play', 'Controls, and what makes a city grow', () => this.help()),
     );
   }
